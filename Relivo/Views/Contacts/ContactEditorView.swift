@@ -1,0 +1,487 @@
+import SwiftUI
+import SwiftData
+import PhotosUI
+import UIKit
+
+/// Вибір частоти у формі.
+enum FrequencyChoice: Hashable {
+    case none
+    case preset(Int)
+    case custom
+}
+
+struct DateDraft: Identifiable {
+    var id = UUID()
+    var kind: ImportantDateKind = .anniversary
+    var title = ""
+    var date = Date()
+    var yearKnown = true
+    var repeatsYearly = true
+}
+
+struct FieldDraft: Identifiable {
+    var id = UUID()
+    var label = ""
+    var value = ""
+}
+
+/// Чернетка контакту: форма редагує її, а в базу зміни потрапляють лише після «Готово».
+struct ContactDraft {
+    var firstName = ""
+    var lastName = ""
+    var nickname = ""
+    var photoData: Data?
+    var phone = ""
+    var email = ""
+    var telegram = ""
+    var notes = ""
+    var gender: Gender = .unspecified
+    var frequency: FrequencyChoice = .none
+    var customDays = 21
+    var tagIDs: Set<UUID> = []
+    var hasBirthday = false
+    var birthday = Calendar.current.date(from: DateComponents(year: 1995, month: 1, day: 1)) ?? .now
+    var birthdayYearKnown = true
+    var otherDates: [DateDraft] = []
+    var fields: [FieldDraft] = []
+    var hadContactBefore = false
+    var lastContactDate = Date()
+    var lastContactKind: InteractionKind = .meeting
+
+    var isEmpty: Bool {
+        [firstName, lastName, nickname].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+    }
+
+    init() {}
+
+    init(_ contact: Contact) {
+        firstName = contact.firstName
+        lastName = contact.lastName
+        nickname = contact.nickname
+        photoData = contact.photoData
+        phone = contact.phone
+        email = contact.email
+        telegram = contact.telegram
+        notes = contact.notes
+        gender = contact.gender
+        if let days = contact.frequencyDays {
+            if FrequencyPreset(rawValue: days) != nil {
+                frequency = .preset(days)
+            } else {
+                frequency = .custom
+                customDays = days
+            }
+        }
+        tagIDs = Set(contact.tags.map(\.id))
+        let calendar = Calendar.current
+        if let b = contact.birthday {
+            hasBirthday = true
+            birthdayYearKnown = b.year != nil
+            birthday = calendar.date(from: DateComponents(year: b.year ?? 2000, month: b.month, day: b.day)) ?? .now
+        }
+        otherDates = contact.importantDates
+            .filter { $0.kind != .birthday }
+            .map { d in
+                DateDraft(
+                    id: d.id,
+                    kind: d.kind,
+                    title: d.title,
+                    date: calendar.date(from: DateComponents(year: d.year ?? 2000, month: d.month, day: d.day)) ?? .now,
+                    yearKnown: d.year != nil,
+                    repeatsYearly: d.repeatsYearly
+                )
+            }
+        fields = contact.sortedCustomFields.map { FieldDraft(id: $0.id, label: $0.label, value: $0.value) }
+    }
+}
+
+struct ContactEditorView: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    @Query(sort: [SortDescriptor(\ContactTag.sortOrder), SortDescriptor(\ContactTag.name)]) private var allTags: [ContactTag]
+
+    let contact: Contact?
+    @State private var draft: ContactDraft
+    @State private var photoItem: PhotosPickerItem?
+    @State private var showNewTag = false
+    @State private var newTagName = ""
+    @FocusState private var nameFocused: Bool
+
+    init(contact: Contact?) {
+        self.contact = contact
+        _draft = State(initialValue: contact.map { ContactDraft($0) } ?? ContactDraft())
+    }
+
+    private var isNew: Bool { contact == nil }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                photoSection
+                nameSection
+                frequencySection
+                tagsSection
+                contactsSection
+                datesSection
+                fieldsSection
+                notesSection
+                if isNew { lastContactSection }
+            }
+            .scrollDismissesKeyboard(.interactively)
+            .navigationTitle(isNew ? "Новий контакт" : "Редагування")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Скасувати", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Готово", systemImage: "checkmark") { save() }
+                        .disabled(draft.isEmpty)
+                }
+            }
+            .alert("Нова мітка", isPresented: $showNewTag) {
+                TextField("Назва", text: $newTagName)
+                Button("Скасувати", role: .cancel) { newTagName = "" }
+                Button("Додати") { addTag() }
+            }
+            .onChange(of: photoItem) { _, item in
+                guard let item else { return }
+                Task {
+                    if let data = try? await item.loadTransferable(type: Data.self) {
+                        withAnimation { draft.photoData = Self.downsized(data) }
+                    }
+                }
+            }
+            .onAppear {
+                if isNew { nameFocused = true }
+            }
+        }
+    }
+
+    // MARK: - Sections
+
+    private var photoSection: some View {
+        Section {
+            HStack {
+                Spacer()
+                VStack(spacing: 10) {
+                    PhotosPicker(selection: $photoItem, matching: .images) {
+                        ZStack {
+                            if let data = draft.photoData, let image = UIImage(data: data) {
+                                Image(uiImage: image).resizable().scaledToFill()
+                            } else {
+                                Brand.gradient
+                                Image(systemName: "camera.fill")
+                                    .font(.title)
+                                    .foregroundStyle(.white)
+                            }
+                        }
+                        .frame(width: 96, height: 96)
+                        .clipShape(Circle())
+                    }
+                    .buttonStyle(.plain)
+                    if draft.photoData != nil {
+                        Button("Прибрати фото", role: .destructive) {
+                            withAnimation { draft.photoData = nil; photoItem = nil }
+                        }
+                        .font(.footnote)
+                    } else {
+                        Text("Додати фото").font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+                Spacer()
+            }
+            .listRowBackground(Color.clear)
+        }
+    }
+
+    private var nameSection: some View {
+        Section {
+            TextField("Ім'я", text: $draft.firstName)
+                .textContentType(.givenName)
+                .focused($nameFocused)
+            TextField("Прізвище", text: $draft.lastName)
+                .textContentType(.familyName)
+            TextField("Як я звертаюся (необов'язково)", text: $draft.nickname)
+            Picker("Стать", selection: $draft.gender) {
+                ForEach(Gender.allCases) { Text($0.title).tag($0) }
+            }
+        } footer: {
+            Text("Стать потрібна, щоб у родинному дереві писати «мама» чи «тато», «дружина» чи «чоловік».")
+        }
+    }
+
+    private var frequencySection: some View {
+        Section {
+            Picker("Як часто спілкуватися", selection: $draft.frequency.animation()) {
+                Text("Не задано").tag(FrequencyChoice.none)
+                ForEach(FrequencyPreset.allCases) { preset in
+                    Text(preset.title).tag(FrequencyChoice.preset(preset.rawValue))
+                }
+                Text("Своя кількість днів").tag(FrequencyChoice.custom)
+            }
+            if draft.frequency == .custom {
+                Stepper("Кожні \(Plural.days(draft.customDays))", value: $draft.customDays, in: 1...365)
+            }
+        } header: {
+            Text("Ритм")
+        } footer: {
+            if draft.frequency == .none, let tagHint = inheritedFrequencyHint {
+                Text(tagHint)
+            } else if draft.frequency == .none {
+                Text("Без частоти контакт не з'являтиметься в «Сьогодні». Частоту можна також задати для мітки.")
+            }
+        }
+    }
+
+    private var inheritedFrequencyHint: String? {
+        let selected = allTags.filter { draft.tagIDs.contains($0.id) }
+        guard let days = selected.compactMap(\.defaultFrequencyDays).min(),
+              let tag = selected.first(where: { $0.defaultFrequencyDays == days }) else { return nil }
+        return "Частота береться з мітки «\(tag.name)»: \(FrequencyPreset.describe(days: days).lowercased())."
+    }
+
+    private var tagsSection: some View {
+        Section("Мітки") {
+            FlowLayout(spacing: 8) {
+                ForEach(allTags) { tag in
+                    let selected = draft.tagIDs.contains(tag.id)
+                    Button {
+                        withAnimation(.snappy) {
+                            if selected { draft.tagIDs.remove(tag.id) } else { draft.tagIDs.insert(tag.id) }
+                        }
+                    } label: {
+                        TagChip(tag: tag, selected: selected)
+                    }
+                    .buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: selected)
+                }
+                Button {
+                    showNewTag = true
+                } label: {
+                    Label("Нова", systemImage: "plus")
+                        .font(.footnote.weight(.semibold))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.vertical, 4)
+        }
+    }
+
+    private var contactsSection: some View {
+        Section("Контакти") {
+            TextField("Телефон", text: $draft.phone)
+                .keyboardType(.phonePad)
+                .textContentType(.telephoneNumber)
+            TextField("Email", text: $draft.email)
+                .keyboardType(.emailAddress)
+                .textContentType(.emailAddress)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            TextField("Telegram (@нік)", text: $draft.telegram)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+        }
+    }
+
+    private var datesSection: some View {
+        Section("Важливі дати") {
+            Toggle("День народження", isOn: $draft.hasBirthday.animation())
+            if draft.hasBirthday {
+                DatePicker("Дата", selection: $draft.birthday, displayedComponents: .date)
+                Toggle("Рік відомий", isOn: $draft.birthdayYearKnown)
+            }
+            ForEach($draft.otherDates) { $item in
+                VStack(alignment: .leading, spacing: 8) {
+                    Picker("Подія", selection: $item.kind) {
+                        ForEach(ImportantDateKind.allCases.filter { $0 != .birthday }) { kind in
+                            Label(kind.title, systemImage: kind.symbol).tag(kind)
+                        }
+                    }
+                    if item.kind == .custom {
+                        TextField("Назва події", text: $item.title)
+                    }
+                    DatePicker("Дата", selection: $item.date, displayedComponents: .date)
+                    Toggle("Щороку", isOn: $item.repeatsYearly)
+                }
+            }
+            .onDelete { draft.otherDates.remove(atOffsets: $0) }
+            Button("Додати подію", systemImage: "plus.circle.fill") {
+                withAnimation { draft.otherDates.append(DateDraft()) }
+            }
+        }
+    }
+
+    private var fieldsSection: some View {
+        Section {
+            ForEach($draft.fields) { $field in
+                HStack {
+                    TextField("Назва", text: $field.label)
+                        .frame(maxWidth: 120)
+                        .foregroundStyle(.secondary)
+                    Divider()
+                    TextField("Значення", text: $field.value)
+                }
+            }
+            .onDelete { draft.fields.remove(atOffsets: $0) }
+            Button("Додати поле", systemImage: "plus.circle.fill") {
+                withAnimation { draft.fields.append(FieldDraft()) }
+            }
+        } header: {
+            Text("Додаткові поля")
+        } footer: {
+            Text("Наприклад: «Місто», «Улюблені страви», «Viber».")
+        }
+    }
+
+    private var notesSection: some View {
+        Section("Нотатки") {
+            TextField("Що варто пам'ятати", text: $draft.notes, axis: .vertical)
+                .lineLimit(3...10)
+        }
+    }
+
+    private var lastContactSection: some View {
+        Section {
+            Toggle("Ми вже спілкувалися", isOn: $draft.hadContactBefore.animation())
+            if draft.hadContactBefore {
+                DatePicker("Коли востаннє", selection: $draft.lastContactDate, in: ...Date.now, displayedComponents: .date)
+                Picker("Як", selection: $draft.lastContactKind) {
+                    ForEach(InteractionKind.allCases) { Text($0.title).tag($0) }
+                }
+            }
+        } footer: {
+            Text("Від цієї дати Relivo порахує, коли зв'язатися наступного разу.")
+        }
+    }
+
+    // MARK: - Actions
+
+    private func addTag() {
+        let name = newTagName.trimmingCharacters(in: .whitespacesAndNewlines)
+        newTagName = ""
+        guard !name.isEmpty else { return }
+        if let existing = allTags.first(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+            draft.tagIDs.insert(existing.id)
+            return
+        }
+        let palette = ContactTag.palette
+        let tag = ContactTag(
+            name: name,
+            colorHex: palette[allTags.count % palette.count],
+            sortOrder: (allTags.map(\.sortOrder).max() ?? 0) + 1
+        )
+        context.insert(tag)
+        withAnimation(.snappy) { draft.tagIDs.insert(tag.id) }
+    }
+
+    private func save() {
+        let calendar = Calendar.current
+        let target: Contact
+        if let contact {
+            target = contact
+        } else {
+            target = Contact()
+            context.insert(target)
+        }
+
+        target.firstName = draft.firstName.trimmingCharacters(in: .whitespaces)
+        target.lastName = draft.lastName.trimmingCharacters(in: .whitespaces)
+        target.nickname = draft.nickname.trimmingCharacters(in: .whitespaces)
+        target.photoData = draft.photoData
+        target.phone = draft.phone.trimmingCharacters(in: .whitespaces)
+        target.email = draft.email.trimmingCharacters(in: .whitespaces)
+        target.telegram = draft.telegram.trimmingCharacters(in: .whitespaces)
+        target.notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
+        target.gender = draft.gender
+        switch draft.frequency {
+        case .none: target.frequencyDays = nil
+        case .preset(let days): target.frequencyDays = days
+        case .custom: target.frequencyDays = draft.customDays
+        }
+        target.tags = allTags.filter { draft.tagIDs.contains($0.id) }
+
+        // День народження
+        let existingBirthday = target.birthday
+        if draft.hasBirthday {
+            let c = calendar.dateComponents([.year, .month, .day], from: draft.birthday)
+            let year = draft.birthdayYearKnown ? c.year : nil
+            if let b = existingBirthday {
+                b.day = c.day ?? 1
+                b.month = c.month ?? 1
+                b.year = year
+            } else {
+                let b = ImportantDate(kindRaw: ImportantDateKind.birthday.rawValue, day: c.day ?? 1, month: c.month ?? 1, year: year)
+                context.insert(b)
+                target.importantDates.append(b)
+            }
+        } else if let existingBirthday {
+            context.delete(existingBirthday)
+        }
+
+        // Інші дати
+        let keptDateIDs = Set(draft.otherDates.map(\.id))
+        for date in target.importantDates where date.kind != .birthday && !keptDateIDs.contains(date.id) {
+            context.delete(date)
+        }
+        for item in draft.otherDates {
+            let c = calendar.dateComponents([.year, .month, .day], from: item.date)
+            let model: ImportantDate
+            if let existing = target.importantDates.first(where: { $0.id == item.id }) {
+                model = existing
+            } else {
+                model = ImportantDate(kindRaw: item.kind.rawValue, day: 1, month: 1, year: nil)
+                model.id = item.id
+                context.insert(model)
+                target.importantDates.append(model)
+            }
+            model.kind = item.kind
+            model.title = item.kind == .custom ? item.title.trimmingCharacters(in: .whitespaces) : ""
+            model.day = c.day ?? 1
+            model.month = c.month ?? 1
+            model.year = c.year
+            model.repeatsYearly = item.repeatsYearly
+        }
+
+        // Додаткові поля
+        let fieldDrafts = draft.fields.filter { !$0.label.trimmingCharacters(in: .whitespaces).isEmpty || !$0.value.trimmingCharacters(in: .whitespaces).isEmpty }
+        let keptFieldIDs = Set(fieldDrafts.map(\.id))
+        for field in target.customFields where !keptFieldIDs.contains(field.id) {
+            context.delete(field)
+        }
+        for (index, item) in fieldDrafts.enumerated() {
+            let model: CustomField
+            if let existing = target.customFields.first(where: { $0.id == item.id }) {
+                model = existing
+            } else {
+                model = CustomField(label: "", value: "", sortOrder: index)
+                model.id = item.id
+                context.insert(model)
+                target.customFields.append(model)
+            }
+            model.label = item.label.trimmingCharacters(in: .whitespaces)
+            model.value = item.value.trimmingCharacters(in: .whitespaces)
+            model.sortOrder = index
+        }
+
+        if contact == nil && draft.hadContactBefore {
+            target.logInteraction(draft.lastContactKind, date: draft.lastContactDate, in: context)
+        }
+
+        try? context.save()
+        dismiss()
+    }
+
+    /// Стискає фото до ~600 px, щоб база лишалася легкою.
+    static func downsized(_ data: Data) -> Data? {
+        guard let image = UIImage(data: data) else { return nil }
+        let maxSide: CGFloat = 600
+        let scale = min(1, maxSide / max(image.size.width, image.size.height))
+        let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
+        let resized = image.preparingThumbnail(of: size) ?? image
+        return resized.jpegData(compressionQuality: 0.85)
+    }
+}

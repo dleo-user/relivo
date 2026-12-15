@@ -1,0 +1,435 @@
+import SwiftUI
+import SwiftData
+
+/// Контакт із терміном зв'язку.
+struct DueItem: Identifiable {
+    let contact: Contact
+    let daysLeft: Int
+    var id: UUID { contact.id }
+}
+
+/// Найближча важлива дата.
+struct EventItem: Identifiable {
+    let date: ImportantDate
+    let contact: Contact
+    let on: Date
+    let daysLeft: Int
+    var id: UUID { date.id }
+}
+
+struct HomeView: View {
+    /// Скільки днів уперед показувати в «Найближчі».
+    static let upcomingWindow = 7
+    /// Скільки днів уперед показувати важливі дати.
+    static let eventsWindow = 30
+
+    @Environment(\.modelContext) private var context
+    @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.openURL) private var openURL
+    @Query(filter: #Predicate<Contact> { $0.isFullContact == true }) private var contacts: [Contact]
+    @Query private var importantDates: [ImportantDate]
+
+    @State private var now = Date()
+    @State private var showAddContact = false
+    @State private var loggingContact: Contact?
+    @State private var hapticTick = 0
+    @Namespace private var zoom
+
+    var body: some View {
+        let items = dueItems
+        let overdue = items.filter { $0.daysLeft < 0 }
+        let today = items.filter { $0.daysLeft == 0 }
+        let upcoming = items.filter { $0.daysLeft > 0 && $0.daysLeft <= Self.upcomingWindow }
+        let events = eventItems
+
+        NavigationStack {
+            List {
+                Section {
+                    SummaryHeader(overdue: overdue.count, today: today.count, upcoming: upcoming.count)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                        .listRowBackground(Color.clear)
+                }
+
+                if contacts.isEmpty {
+                    Section {
+                        FirstLaunchView(onAdd: { showAddContact = true })
+                            .listRowBackground(Color.clear)
+                    }
+                } else if overdue.isEmpty && today.isEmpty && upcoming.isEmpty {
+                    Section {
+                        ContentUnavailableView {
+                            Label("Сьогодні нікому не треба писати 🎉", systemImage: "checkmark.seal.fill")
+                                .symbolRenderingMode(.multicolor)
+                        } description: {
+                            Text("Усі на зв'язку. Можна просто відпочити.")
+                        }
+                        .listRowBackground(Color.clear)
+                    }
+                }
+
+                dueSection("Прострочені", symbol: "exclamationmark.circle.fill", tint: .red, items: overdue)
+                dueSection("Сьогодні", symbol: "sun.max.fill", tint: .orange, items: today)
+                dueSection("Найближчі", symbol: "calendar", tint: Brand.royal, items: upcoming)
+
+                if !events.isEmpty {
+                    Section {
+                        ForEach(events) { event in
+                            NavigationLink(value: event.contact) {
+                                EventRow(item: event)
+                            }
+                        }
+                    } header: {
+                        SectionHeader(title: "Важливі дати", symbol: "gift.fill", tint: .pink, count: events.count)
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(BrandBackground())
+            .animation(.spring(duration: 0.4), value: items.map(\.id))
+            .navigationTitle("Сьогодні")
+            .navigationSubtitle(now.weekdayDayMonth)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Додати контакт", systemImage: "plus") { showAddContact = true }
+                }
+            }
+            .navigationDestination(for: Contact.self) { contact in
+                ContactDetailView(contact: contact)
+                    .navigationTransition(.zoom(sourceID: contact.id, in: zoom))
+            }
+            .sheet(isPresented: $showAddContact) {
+                ContactEditorView(contact: nil)
+            }
+            .sheet(item: $loggingContact) { contact in
+                LogInteractionSheet(contact: contact)
+            }
+            .sensoryFeedback(.success, trigger: hapticTick)
+            .onChange(of: scenePhase) { _, phase in
+                if phase == .active { now = Date() }
+            }
+        }
+    }
+
+    // MARK: - Data
+
+    private var dueItems: [DueItem] {
+        let calendar = Calendar.current
+        return contacts
+            .compactMap { contact -> DueItem? in
+                guard let days = contact.daysUntilDue(from: now, calendar: calendar) else { return nil }
+                return DueItem(contact: contact, daysLeft: days)
+            }
+            .sorted {
+                if $0.daysLeft != $1.daysLeft { return $0.daysLeft < $1.daysLeft }
+                return $0.contact.displayName.localizedStandardCompare($1.contact.displayName) == .orderedAscending
+            }
+    }
+
+    private var eventItems: [EventItem] {
+        let calendar = Calendar.current
+        return importantDates
+            .compactMap { date -> EventItem? in
+                guard let contact = date.contact, contact.isFullContact,
+                      let next = date.nextOccurrence(from: now, calendar: calendar) else { return nil }
+                let days = RelativeDay.daysBetween(now, next, calendar: calendar)
+                guard days <= Self.eventsWindow else { return nil }
+                return EventItem(date: date, contact: contact, on: next, daysLeft: days)
+            }
+            .sorted { $0.daysLeft < $1.daysLeft }
+    }
+
+    // MARK: - Sections
+
+    @ViewBuilder
+    private func dueSection(_ title: String, symbol: String, tint: Color, items: [DueItem]) -> some View {
+        if !items.isEmpty {
+            Section {
+                ForEach(items) { item in
+                    NavigationLink(value: item.contact) {
+                        DueRow(item: item)
+                    }
+                    .matchedTransitionSource(id: item.contact.id, in: zoom)
+                    .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                        Button {
+                            quickLog(item.contact)
+                        } label: {
+                            Label("Зв'язався", systemImage: "checkmark.circle.fill")
+                        }
+                        .tint(.green)
+                    }
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button {
+                            snooze(item.contact, days: 1)
+                        } label: {
+                            Label("Відкласти", systemImage: "clock.arrow.circlepath")
+                        }
+                        .tint(.orange)
+                        if let url = PhoneLinks.call(item.contact.phone) {
+                            Button {
+                                openURL(url)
+                            } label: {
+                                Label("Подзвонити", systemImage: "phone.fill")
+                            }
+                            .tint(.blue)
+                        }
+                    }
+                    .contextMenu {
+                        ContactQuickMenu(
+                            contact: item.contact,
+                            onLog: { kind in quickLog(item.contact, kind: kind) },
+                            onLogDetailed: { loggingContact = item.contact },
+                            onSnooze: { days in snooze(item.contact, days: days) }
+                        )
+                    }
+                }
+            } header: {
+                SectionHeader(title: title, symbol: symbol, tint: tint, count: items.count)
+            }
+        }
+    }
+
+    // MARK: - Actions
+
+    private func quickLog(_ contact: Contact, kind: InteractionKind? = nil) {
+        withAnimation(.spring(duration: 0.4)) {
+            contact.logInteraction(kind ?? contact.defaultInteractionKind, in: context)
+        }
+        try? context.save()
+        hapticTick += 1
+    }
+
+    private func snooze(_ contact: Contact, days: Int) {
+        withAnimation(.spring(duration: 0.4)) {
+            contact.snooze(days: days, from: now)
+        }
+        try? context.save()
+        hapticTick += 1
+    }
+}
+
+// MARK: - Pieces
+
+struct SectionHeader: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    let count: Int
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol).foregroundStyle(tint)
+            Text(title)
+            Spacer()
+            Text("\(count)")
+                .contentTransition(.numericText(value: Double(count)))
+                .foregroundStyle(.secondary)
+        }
+        .font(.subheadline.weight(.semibold))
+        .textCase(nil)
+        .foregroundStyle(.primary)
+    }
+}
+
+struct SummaryHeader: View {
+    let overdue: Int
+    let today: Int
+    let upcoming: Int
+
+    var body: some View {
+        GlassEffectContainer(spacing: 10) {
+            HStack(spacing: 10) {
+                StatTile(value: overdue, title: "Прострочені", symbol: "exclamationmark.circle.fill", tint: .red)
+                StatTile(value: today, title: "Сьогодні", symbol: "sun.max.fill", tint: .orange)
+                StatTile(value: upcoming, title: "Найближчі", symbol: "calendar", tint: Brand.royal)
+            }
+        }
+    }
+}
+
+struct StatTile: View {
+    let value: Int
+    let title: String
+    let symbol: String
+    let tint: Color
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Image(systemName: symbol)
+                .font(.headline)
+                .foregroundStyle(tint)
+            Text("\(value)")
+                .font(.system(.title, design: .rounded, weight: .bold))
+                .contentTransition(.numericText(value: Double(value)))
+                .animation(.snappy, value: value)
+            Text(title)
+                .font(.caption.weight(.medium))
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(14)
+        .glassEffect(.regular.tint(tint.opacity(0.10)), in: .rect(cornerRadius: 22))
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct DueRow: View {
+    let item: DueItem
+
+    private var statusText: String {
+        switch item.daysLeft {
+        case ..<0: "Прострочено на \(RelativeDay.span(-item.daysLeft))"
+        case 0: "Варто зв'язатися сьогодні"
+        default: "Зв'язатися \(RelativeDay.phrase(item.daysLeft))"
+        }
+    }
+
+    private var statusColor: Color {
+        switch item.daysLeft {
+        case ..<0: .red
+        case 0: .orange
+        default: .secondary
+        }
+    }
+
+    private var lastText: String {
+        guard let last = item.contact.lastInteraction else { return "Ще не записано жодної розмови" }
+        let days = RelativeDay.daysBetween(last.date, .now)
+        return "\(last.kind.title) · \(RelativeDay.phrase(-days))"
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AvatarView(contact: item.contact, size: 46)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(item.contact.displayName)
+                    .font(.headline)
+                    .lineLimit(1)
+                Text(statusText)
+                    .font(.subheadline.weight(.medium))
+                    .foregroundStyle(statusColor)
+                Text(lastText)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                TagStrip(tags: item.contact.sortedTags)
+                    .padding(.top, 2)
+            }
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+struct EventRow: View {
+    let item: EventItem
+
+    private var subtitle: String {
+        var parts = [item.contact.displayName, "\(RelativeDay.phrase(item.daysLeft)), \(item.on.dayMonth)"]
+        if item.date.kind == .birthday, let age = item.date.turningAge(on: item.on) {
+            parts.append("виповнюється \(Plural.years(age))")
+        }
+        return parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            SymbolBadge(symbol: item.date.kind.symbol, tint: item.date.kind.tint, size: 40)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.date.displayTitle)
+                    .font(.headline)
+                Text(subtitle)
+                    .font(.subheadline)
+                    .foregroundStyle(item.daysLeft == 0 ? AnyShapeStyle(.pink) : AnyShapeStyle(.secondary))
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
+
+/// Меню довгого натискання для контакту.
+struct ContactQuickMenu: View {
+    @Environment(\.openURL) private var openURL
+    let contact: Contact
+    let onLog: (InteractionKind) -> Void
+    let onLogDetailed: () -> Void
+    let onSnooze: (Int) -> Void
+
+    var body: some View {
+        Section("Записати розмову") {
+            ForEach(InteractionKind.allCases) { kind in
+                Button(kind.title, systemImage: kind.symbol) { onLog(kind) }
+            }
+            Button("Детальніше…", systemImage: "square.and.pencil") { onLogDetailed() }
+        }
+        Menu("Відкласти", systemImage: "clock.arrow.circlepath") {
+            Button("На 1 день") { onSnooze(1) }
+            Button("На 3 дні") { onSnooze(3) }
+            Button("На тиждень") { onSnooze(7) }
+        }
+        if let url = PhoneLinks.call(contact.phone) {
+            Button("Подзвонити", systemImage: "phone.fill") { openURL(url) }
+        }
+    }
+}
+
+struct FirstLaunchView: View {
+    @Environment(\.modelContext) private var context
+    let onAdd: () -> Void
+
+    var body: some View {
+        VStack(spacing: 16) {
+            Image(systemName: "person.2.wave.2.fill")
+                .font(.system(size: 52))
+                .foregroundStyle(Brand.gradient)
+            Text("Почнімо з ваших людей")
+                .font(.title2.bold())
+            Text("Додайте друга, задайте, як часто хочете спілкуватися, і Relivo підкаже, кому час написати.")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+            Button {
+                onAdd()
+            } label: {
+                Label("Додати контакт", systemImage: "plus")
+                    .font(.headline)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+            }
+            .buttonStyle(.glassProminent)
+            Button("Показати на прикладі") {
+                withAnimation(.spring) { SampleData.populate(in: context) }
+            }
+            .font(.subheadline)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
+}
+
+enum PhoneLinks {
+    static func digits(_ phone: String) -> String {
+        phone.filter { $0.isNumber || $0 == "+" }
+    }
+
+    static func call(_ phone: String) -> URL? {
+        let d = digits(phone)
+        return d.isEmpty ? nil : URL(string: "tel:\(d)")
+    }
+
+    static func sms(_ phone: String) -> URL? {
+        let d = digits(phone)
+        return d.isEmpty ? nil : URL(string: "sms:\(d)")
+    }
+
+    static func telegram(_ username: String) -> URL? {
+        let name = username.trimmingCharacters(in: .whitespaces).trimmingCharacters(in: CharacterSet(charactersIn: "@"))
+        guard !name.isEmpty, let encoded = name.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed) else { return nil }
+        return URL(string: "https://t.me/\(encoded)")
+    }
+
+    static func email(_ address: String) -> URL? {
+        let a = address.trimmingCharacters(in: .whitespaces)
+        return a.isEmpty ? nil : URL(string: "mailto:\(a)")
+    }
+}

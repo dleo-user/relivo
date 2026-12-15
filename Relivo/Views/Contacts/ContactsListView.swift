@@ -1,0 +1,178 @@
+import SwiftUI
+import SwiftData
+
+struct ContactsListView: View {
+    @Environment(\.modelContext) private var context
+    @Query(filter: #Predicate<Contact> { $0.isFullContact == true }) private var contacts: [Contact]
+    @Query(sort: [SortDescriptor(\ContactTag.sortOrder), SortDescriptor(\ContactTag.name)]) private var tags: [ContactTag]
+
+    @State private var search = ""
+    @State private var selectedTagIDs: Set<UUID> = []
+    @State private var groupByTags = false
+    @State private var showAddContact = false
+    @Namespace private var zoom
+
+    private var filtered: [Contact] {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        return contacts
+            .filter { contact in
+                selectedTagIDs.isEmpty || contact.tags.contains { selectedTagIDs.contains($0.id) }
+            }
+            .filter { contact in
+                guard !query.isEmpty else { return true }
+                return contact.displayName.localizedStandardContains(query)
+                    || contact.nickname.localizedStandardContains(query)
+                    || contact.notes.localizedStandardContains(query)
+                    || contact.tags.contains { $0.name.localizedStandardContains(query) }
+            }
+            .sorted { $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending }
+    }
+
+    var body: some View {
+        let list = filtered
+
+        NavigationStack {
+            List {
+                if !tags.isEmpty {
+                    Section {
+                        tagFilter
+                            .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
+                            .listRowBackground(Color.clear)
+                    }
+                }
+
+                if contacts.isEmpty {
+                    Section {
+                        FirstLaunchView(onAdd: { showAddContact = true })
+                            .listRowBackground(Color.clear)
+                    }
+                } else if list.isEmpty {
+                    Section {
+                        ContentUnavailableView.search(text: search)
+                            .listRowBackground(Color.clear)
+                    }
+                } else if groupByTags {
+                    groupedSections(list)
+                } else {
+                    Section {
+                        ForEach(list) { contact in row(contact) }
+                    } footer: {
+                        Text(Plural.people(list.count))
+                    }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(BrandBackground())
+            .animation(.spring(duration: 0.35), value: list.map(\.id))
+            .navigationTitle("Контакти")
+            .searchable(text: $search, prompt: "Ім'я, мітка або нотатка")
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button {
+                        withAnimation(.spring) { groupByTags.toggle() }
+                    } label: {
+                        Label("Групувати за мітками", systemImage: groupByTags ? "rectangle.stack.fill" : "rectangle.stack")
+                    }
+                }
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("Додати контакт", systemImage: "plus") { showAddContact = true }
+                }
+            }
+            .navigationDestination(for: Contact.self) { contact in
+                ContactDetailView(contact: contact)
+                    .navigationTransition(.zoom(sourceID: contact.id, in: zoom))
+            }
+            .sheet(isPresented: $showAddContact) {
+                ContactEditorView(contact: nil)
+            }
+        }
+    }
+
+    private var tagFilter: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 8) {
+                ForEach(tags) { tag in
+                    let selected = selectedTagIDs.contains(tag.id)
+                    Button {
+                        withAnimation(.snappy) {
+                            if selected { selectedTagIDs.remove(tag.id) } else { selectedTagIDs.insert(tag.id) }
+                        }
+                    } label: {
+                        TagChip(tag: tag, selected: selected)
+                    }
+                    .buttonStyle(.plain)
+                    .sensoryFeedback(.selection, trigger: selected)
+                }
+            }
+            .padding(.horizontal, 20)
+        }
+    }
+
+    @ViewBuilder
+    private func groupedSections(_ list: [Contact]) -> some View {
+        let visibleTags = selectedTagIDs.isEmpty ? tags : tags.filter { selectedTagIDs.contains($0.id) }
+        ForEach(visibleTags) { tag in
+            let members = list.filter { $0.tags.contains(tag) }
+            if !members.isEmpty {
+                Section {
+                    ForEach(members) { contact in row(contact) }
+                } header: {
+                    HStack {
+                        Circle().fill(tag.color).frame(width: 10, height: 10)
+                        Text(tag.name)
+                        Spacer()
+                        Text("\(members.count)").foregroundStyle(.secondary)
+                    }
+                    .font(.subheadline.weight(.semibold))
+                    .textCase(nil)
+                    .foregroundStyle(.primary)
+                }
+            }
+        }
+        let untagged = list.filter { $0.tags.isEmpty }
+        if !untagged.isEmpty && selectedTagIDs.isEmpty {
+            Section("Без міток") {
+                ForEach(untagged) { contact in row(contact) }
+            }
+        }
+    }
+
+    private func row(_ contact: Contact) -> some View {
+        NavigationLink(value: contact) {
+            ContactRow(contact: contact)
+        }
+        .matchedTransitionSource(id: contact.id, in: zoom)
+        .swipeActions(edge: .trailing) {
+            Button("Видалити", systemImage: "trash", role: .destructive) {
+                withAnimation { context.delete(contact) }
+                try? context.save()
+            }
+        }
+    }
+}
+
+struct ContactRow: View {
+    let contact: Contact
+
+    private var subtitle: String {
+        guard let days = contact.daysUntilDue() else {
+            return FrequencyPreset.describe(days: contact.effectiveFrequencyDays)
+        }
+        if days < 0 { return "Прострочено на \(RelativeDay.span(-days))" }
+        return "Зв'язатися \(RelativeDay.phrase(days))"
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            AvatarView(contact: contact, size: 42)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(contact.displayName).font(.headline).lineLimit(1)
+                Text(subtitle)
+                    .font(.caption)
+                    .foregroundStyle((contact.daysUntilDue() ?? 1) < 0 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
+                TagStrip(tags: contact.sortedTags)
+            }
+        }
+        .padding(.vertical, 2)
+    }
+}
