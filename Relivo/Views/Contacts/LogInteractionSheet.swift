@@ -1,0 +1,89 @@
+import SwiftUI
+import SwiftData
+
+/// Запис взаємодії з вибором типу, дати й коментарем.
+struct LogInteractionSheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+
+    let contact: Contact
+    @State private var kind: InteractionKind
+    @State private var date = Date()
+    @State private var note = ""
+
+    init(contact: Contact) {
+        self.contact = contact
+        _kind = State(initialValue: contact.defaultInteractionKind)
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing: 8) {
+                        ForEach(InteractionKind.allCases) { option in
+                            KindButton(kind: option, selected: option == kind) {
+                                withAnimation(.snappy) { kind = option }
+                            }
+                        }
+                    }
+                    .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
+                    .listRowBackground(Color.clear)
+                    .sensoryFeedback(.selection, trigger: kind)
+                }
+
+                Section {
+                    DatePicker("Коли", selection: $date, in: ...Date.now, displayedComponents: [.date, .hourAndMinute])
+                    TextField("Про що говорили?", text: $note, axis: .vertical)
+                        .lineLimit(3...8)
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .background(BrandBackground())
+            .navigationTitle(contact.displayName)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Скасувати", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Зберегти", systemImage: "checkmark") { save() }
+                }
+            }
+        }
+        .presentationDetents([.medium, .large])
+    }
+
+    private func save() {
+        contact.logInteraction(kind, date: date, note: note.trimmingCharacters(in: .whitespacesAndNewlines), in: context)
+        try? context.save()
+        dismiss()
+    }
+}
+
+private struct KindButton: View {
+    let kind: InteractionKind
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Image(systemName: kind.symbol)
+                    .font(.title3)
+                    .symbolEffect(.bounce, value: selected)
+                Text(kind.title)
+                    .font(.caption2.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(selected ? .white : kind.tint)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .background(selected ? kind.tint : kind.tint.opacity(0.14), in: .rect(cornerRadius: 18))
+            .contentShape(.rect(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
