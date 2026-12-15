@@ -1,0 +1,11 @@
+name: Mac ping (diagnostic)
+on: push
+jobs:
+  ping:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, macos-26, macos-latest, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - run: sw_vers; xcodebuild -version
