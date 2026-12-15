@@ -47,6 +47,7 @@ struct ContactDraft {
     var hadContactBefore = false
     var lastContactDate = Date()
     var lastContactKind: InteractionKind = .meeting
+    var notificationsEnabled = true
 
     var isEmpty: Bool {
         [firstName, lastName, nickname].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
@@ -64,6 +65,7 @@ struct ContactDraft {
         telegram = contact.telegram
         notes = contact.notes
         gender = contact.gender
+        notificationsEnabled = contact.notificationsEnabled
         if let days = contact.frequencyDays {
             if FrequencyPreset(rawValue: days) != nil {
                 frequency = .preset(days)
@@ -99,6 +101,7 @@ struct ContactEditorView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.dismiss) private var dismiss
     @Query(sort: [SortDescriptor(\ContactTag.sortOrder), SortDescriptor(\ContactTag.name)]) private var allTags: [ContactTag]
+    @Query(filter: #Predicate<Contact> { $0.isFullContact == true }) private var allContacts: [Contact]
 
     let contact: Contact?
     @State private var draft: ContactDraft
@@ -107,9 +110,9 @@ struct ContactEditorView: View {
     @State private var newTagName = ""
     @FocusState private var nameFocused: Bool
 
-    init(contact: Contact?) {
+    init(contact: Contact?, draft: ContactDraft? = nil) {
         self.contact = contact
-        _draft = State(initialValue: contact.map { ContactDraft($0) } ?? ContactDraft())
+        _draft = State(initialValue: draft ?? contact.map { ContactDraft($0) } ?? ContactDraft())
     }
 
     private var isNew: Bool { contact == nil }
@@ -118,6 +121,8 @@ struct ContactEditorView: View {
         NavigationStack {
             Form {
                 photoSection
+                if isNew { importSection }
+                if let duplicate = possibleDuplicate { duplicateSection(duplicate) }
                 nameSection
                 frequencySection
                 tagsSection
@@ -195,6 +200,41 @@ struct ContactEditorView: View {
         }
     }
 
+    private var importSection: some View {
+        Section {
+            Button {
+                AddressBookPicker.shared.present { imported in
+                    withAnimation { draft.absorb(imported) }
+                }
+            } label: {
+                Label("Заповнити з адресної книги", systemImage: "book.closed.fill")
+            }
+        }
+    }
+
+    /// Людина з тим самим телефоном або ім'ям, що вже є в Relivo.
+    private var possibleDuplicate: Contact? {
+        guard isNew, !draft.isEmpty else { return nil }
+        let digits = PhoneLinks.digits(draft.phone).filter(\.isNumber)
+        let name = [draft.firstName, draft.lastName]
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+        return allContacts.first { other in
+            let otherDigits = PhoneLinks.digits(other.phone).filter(\.isNumber)
+            if digits.count >= 7, otherDigits.count >= 7, digits.suffix(9) == otherDigits.suffix(9) { return true }
+            return !name.isEmpty && other.displayName.localizedCaseInsensitiveCompare(name) == .orderedSame
+        }
+    }
+
+    private func duplicateSection(_ duplicate: Contact) -> some View {
+        Section {
+            Label("Схоже, «\(duplicate.displayName)» уже є в контактах", systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline)
+                .foregroundStyle(.orange)
+        }
+    }
+
     private var nameSection: some View {
         Section {
             TextField("Ім'я", text: $draft.firstName)
@@ -223,6 +263,7 @@ struct ContactEditorView: View {
             if draft.frequency == .custom {
                 Stepper("Кожні \(Plural.days(draft.customDays))", value: $draft.customDays, in: 1...365)
             }
+            Toggle("Сповіщення", isOn: $draft.notificationsEnabled)
         } header: {
             Text("Ритм")
         } footer: {
@@ -397,6 +438,7 @@ struct ContactEditorView: View {
         target.telegram = draft.telegram.trimmingCharacters(in: .whitespaces)
         target.notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         target.gender = draft.gender
+        target.notificationsEnabled = draft.notificationsEnabled
         switch draft.frequency {
         case .none: target.frequencyDays = nil
         case .preset(let days): target.frequencyDays = days

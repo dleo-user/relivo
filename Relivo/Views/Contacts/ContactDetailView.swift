@@ -25,8 +25,8 @@ struct ContactDetailView: View {
                     rhythmCard
                     if !contact.tags.isEmpty { tagsCard }
                     if hasContactInfo { contactInfoCard }
-                    if !contact.importantDates.isEmpty { datesCard }
-                    if !contact.familyRelations.isEmpty { familyCard }
+                    if !contact.importantDates.isEmpty || !contact.relativeBirthdays.isEmpty { datesCard }
+                    familyCard
                     historyCard
                     if !contact.notes.isEmpty { notesCard }
                 }
@@ -211,8 +211,27 @@ struct ContactDetailView: View {
                     }
                 }
             }
+            ForEach(sortedRelativeBirthdays) { entry in
+                HStack(spacing: 12) {
+                    SymbolBadge(symbol: "birthday.cake", tint: .pink)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(entry.relation.label): \(entry.relation.other.displayName)")
+                            .font(.subheadline.weight(.semibold))
+                        Text(dateSubtitle(entry.date)).font(.caption).foregroundStyle(.secondary)
+                    }
+                }
+            }
         }
         .card()
+    }
+
+    /// Дні народження родичів, найближчі спершу.
+    private var sortedRelativeBirthdays: [RelativeBirthday] {
+        contact.relativeBirthdays.sorted { lhs, rhs in
+            let l = lhs.date.nextOccurrence() ?? .distantFuture
+            let r = rhs.date.nextOccurrence() ?? .distantFuture
+            return l < r
+        }
     }
 
     private func dateSubtitle(_ date: ImportantDate) -> String {
@@ -232,6 +251,11 @@ struct ContactDetailView: View {
     private var familyCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle("Родина", symbol: "figure.2.and.child.holdinghands")
+            if contact.familyRelations.isEmpty {
+                Text("Додайте партнера, батьків, братів і сестер, дітей. Їхні дні народження з'являться у важливих датах.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
             ForEach(contact.familyRelations) { relation in
                 if relation.other.isFullContact {
                     NavigationLink(value: relation.other) {
@@ -242,6 +266,16 @@ struct ContactDetailView: View {
                     FamilyRow(relation: relation)
                 }
             }
+            NavigationLink(value: FamilyTreeRoute(contact: contact)) {
+                Label("Родинне дерево", systemImage: "point.3.filled.connected.trianglepath.dotted")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .foregroundStyle(Brand.indigo)
+                    .contentShape(.rect(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.tint(Brand.indigo.opacity(0.12)).interactive(), in: .rect(cornerRadius: 16))
         }
         .card()
     }

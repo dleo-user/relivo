@@ -10,6 +10,7 @@ struct ContactsListView: View {
     @State private var selectedTagIDs: Set<UUID> = []
     @State private var groupByTags = false
     @State private var showAddContact = false
+    @State private var importedDraft: ImportedDraft?
     @Namespace private var zoom
 
     private var filtered: [Contact] {
@@ -75,15 +76,21 @@ struct ContactsListView: View {
                     }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Додати контакт", systemImage: "plus") { showAddContact = true }
+                    AddContactMenu(showNew: $showAddContact, imported: $importedDraft)
                 }
             }
             .navigationDestination(for: Contact.self) { contact in
                 ContactDetailView(contact: contact)
                     .navigationTransition(.zoom(sourceID: contact.id, in: zoom))
             }
+            .navigationDestination(for: FamilyTreeRoute.self) { route in
+                FamilyTreeView(root: route.contact)
+            }
             .sheet(isPresented: $showAddContact) {
                 ContactEditorView(contact: nil)
+            }
+            .sheet(item: $importedDraft) { item in
+                ContactEditorView(contact: nil, draft: item.draft)
             }
         }
     }
