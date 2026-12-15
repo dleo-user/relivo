@@ -3,13 +3,19 @@ import SwiftData
 
 // MARK: - Contact
 
-extension RelivoSchemaV1.Contact {
+extension Contact {
     var gender: Gender {
         get { Gender(rawValue: genderRaw) ?? .unspecified }
         set { genderRaw = newValue.rawValue }
     }
 
+    /// Ім'я для показу. Демо-контакти завжди мають позначку [Demo], яку не можна стерти.
     var displayName: String {
+        isDemo ? "\(plainName) \(SampleData.marker)" : plainName
+    }
+
+    /// Ім'я без позначки демо.
+    var plainName: String {
         let full = [firstName, lastName]
             .map { $0.trimmingCharacters(in: .whitespaces) }
             .filter { !$0.isEmpty }
@@ -134,7 +140,7 @@ struct FamilyRelation: Identifiable {
 
 // MARK: - Interaction
 
-extension RelivoSchemaV1.Interaction {
+extension Interaction {
     var kind: InteractionKind {
         get { InteractionKind(rawValue: kindRaw) ?? .other }
         set { kindRaw = newValue.rawValue }
@@ -143,7 +149,7 @@ extension RelivoSchemaV1.Interaction {
 
 // MARK: - FamilyLink
 
-extension RelivoSchemaV1.FamilyLink {
+extension FamilyLink {
     /// Інший родич зберігається як `other:Тітка`, тож схему даних міняти не треба.
     static let otherPrefix = "other:"
 
@@ -169,7 +175,7 @@ extension RelivoSchemaV1.FamilyLink {
 
 // MARK: - ImportantDate
 
-extension RelivoSchemaV1.ImportantDate {
+extension ImportantDate {
     var kind: ImportantDateKind {
         get { ImportantDateKind(rawValue: kindRaw) ?? .custom }
         set { kindRaw = newValue.rawValue }
@@ -181,20 +187,46 @@ extension RelivoSchemaV1.ImportantDate {
         return kind.title
     }
 
-    /// Найближча дата події від сьогодні (включно) або `nil`, якщо одноразова вже минула.
+    /// Подія триває кілька днів.
+    var isRange: Bool { durationDays > 1 }
+
+    /// Останній день події, що починається `start`.
+    func endDate(from start: Date, calendar: Calendar = .current) -> Date {
+        calendar.date(byAdding: .day, value: max(durationDays, 1) - 1, to: start) ?? start
+    }
+
+    /// Чи триває подія, що почалася `start`, у день `now` (уже почалася, ще не скінчилася).
+    func isOngoing(start: Date, now: Date = .now, calendar: Calendar = .current) -> Bool {
+        let today = calendar.startOfDay(for: now)
+        return isRange && start < today && endDate(from: start, calendar: calendar) >= today
+    }
+
+    /// «12–15 березня» або «30 березня – 2 квітня»; для одного дня — «12 березня».
+    func dateText(from start: Date, calendar: Calendar = .current) -> String {
+        guard isRange else { return start.dayMonth }
+        let end = endDate(from: start, calendar: calendar)
+        if calendar.component(.month, from: start) == calendar.component(.month, from: end) {
+            return "\(calendar.component(.day, from: start))–\(end.dayMonth)"
+        }
+        return "\(start.dayMonth) – \(end.dayMonth)"
+    }
+
+    /// Початок найближчої події, яка ще не скінчилася (може бути в минулому, якщо
+    /// багатоденна подія вже триває), або `nil`, якщо одноразова вже минула.
     func nextOccurrence(from now: Date = .now, calendar: Calendar = .current) -> Date? {
         let today = calendar.startOfDay(for: now)
         if repeatsYearly {
             let thisYear = calendar.component(.year, from: today)
-            for year in [thisYear, thisYear + 1] {
-                if let date = Self.makeDate(year: year, month: month, day: day, calendar: calendar), date >= today {
+            for year in [thisYear - 1, thisYear, thisYear + 1] {
+                if let date = Self.makeDate(year: year, month: month, day: day, calendar: calendar),
+                   endDate(from: date, calendar: calendar) >= today {
                     return date
                 }
             }
             return nil
         }
         guard let year, let date = Self.makeDate(year: year, month: month, day: day, calendar: calendar) else { return nil }
-        return date >= today ? date : nil
+        return endDate(from: date, calendar: calendar) >= today ? date : nil
     }
 
     /// Скільки років виповнюється в найближчу дату (якщо відомий рік).
@@ -217,7 +249,12 @@ extension RelivoSchemaV1.ImportantDate {
 
 // MARK: - ContactTag
 
-extension RelivoSchemaV1.ContactTag {
+extension ContactTag {
+    /// Назва для показу: демо-мітки мають позначку [Demo].
+    var displayName: String {
+        isDemo ? "\(name) \(SampleData.marker)" : name
+    }
+
     static let palette: [String] = [
         "#4C1BF0", "#008EFE", "#8A10FD", "#FF2D55", "#FF9500",
         "#34C759", "#00C7BE", "#FFCC00", "#AF52DE", "#8E8E93",

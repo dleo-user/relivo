@@ -15,8 +15,31 @@ struct SettingsView: View {
     @AppStorage(NotifyPrefs.datesKey) private var dates = true
     @AppStorage(NotifyPrefs.daysBeforeKey) private var daysBefore = 1
 
+    @AppStorage(WelcomePrefs.enabledKey) private var welcomeEnabled = true
+
+    @Query(filter: #Predicate<Contact> { $0.isDemo == true }) private var demoContacts: [Contact]
+    @Query(filter: #Predicate<ContactTag> { $0.isDemo == true }) private var demoTags: [ContactTag]
+
     @State private var status: UNAuthorizationStatus = .notDetermined
     @State private var testTick = 0
+    @State private var confirmRemoveDemo = false
+    @State private var demoTick = 0
+
+    private var hasDemo: Bool { !demoContacts.isEmpty || !demoTags.isEmpty }
+
+    /// Тумблер демо-даних: увімкнути — додати приклади, вимкнути — спершу підтвердження.
+    private var demoBinding: Binding<Bool> {
+        Binding {
+            hasDemo
+        } set: { isOn in
+            if isOn {
+                withAnimation(.spring) { SampleData.populate(in: context) }
+                demoTick += 1
+            } else {
+                confirmRemoveDemo = true
+            }
+        }
+    }
 
     private var time: Binding<Date> {
         Binding {
@@ -85,6 +108,24 @@ struct SettingsView: View {
                     }
                 }
 
+                Section {
+                    Toggle("Вітальний екран", isOn: $welcomeEnabled)
+                } header: {
+                    Text("Вигляд")
+                } footer: {
+                    Text("Під час запуску Relivo показує цитату про дружбу. Проведіть угору, щоб перейти до своїх зв'язків.")
+                }
+
+                Section {
+                    Toggle("Демо-контакти", isOn: demoBinding)
+                } header: {
+                    Text("Демо-дані")
+                } footer: {
+                    Text(hasDemo
+                         ? "Вигадані люди й мітки з позначкою \(SampleData.marker). Вимкніть, щоб прибрати їх разом з усім, що до них додано."
+                         : "Вигадані люди й мітки, щоб подивитися, як працює Relivo. Ваші контакти не змінюються.")
+                }
+
                 Section("Про застосунок") {
                     LabeledContent("Версія", value: appVersion)
                 }
@@ -97,6 +138,16 @@ struct SettingsView: View {
                 }
             }
             .sensoryFeedback(.success, trigger: testTick)
+            .sensoryFeedback(.success, trigger: demoTick)
+            .confirmationDialog("Прибрати демо-дані?", isPresented: $confirmRemoveDemo, titleVisibility: .visible) {
+                Button("Прибрати демо-контакти", role: .destructive) {
+                    withAnimation(.spring) { SampleData.remove(in: context) }
+                    demoTick += 1
+                }
+                Button("Скасувати", role: .cancel) {}
+            } message: {
+                Text("Зникнуть усі записи з позначкою \(SampleData.marker): люди, їхня історія, дати й мітки. Ваші контакти лишаться.")
+            }
             .task { await refreshStatus(requestIfNeeded: false) }
             .onChange(of: scenePhase) { _, phase in
                 if phase == .active { Task { await refreshStatus(requestIfNeeded: false) } }

@@ -126,7 +126,7 @@ struct ContactsListView: View {
                 } header: {
                     HStack {
                         Circle().fill(tag.color).frame(width: 10, height: 10)
-                        Text(tag.name)
+                        Text(tag.displayName)
                         Spacer()
                         Text("\(members.count)").foregroundStyle(.secondary)
                     }

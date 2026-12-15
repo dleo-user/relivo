@@ -52,7 +52,7 @@ struct TagChip: View {
 
 extension TagChip {
     init(tag: ContactTag, selected: Bool = false, compact: Bool = false) {
-        self.init(name: tag.name, color: tag.color, selected: selected, compact: compact)
+        self.init(name: tag.displayName, color: tag.color, selected: selected, compact: compact)
     }
 }
 
@@ -130,5 +130,77 @@ struct SymbolBadge: View {
             .foregroundStyle(tint)
             .frame(width: size, height: size)
             .background(tint.opacity(0.15), in: Circle())
+    }
+}
+
+/// Дата народження: з роком — звичайний календар, без року — лише день і місяць.
+struct BirthdayDateFields: View {
+    @Binding var date: Date
+    @Binding var yearKnown: Bool
+
+    var body: some View {
+        Toggle("Рік відомий", isOn: $yearKnown.animation())
+        if yearKnown {
+            DatePicker("Дата", selection: $date, displayedComponents: .date)
+        } else {
+            DayMonthPicker(date: $date)
+        }
+    }
+}
+
+/// Вибір дня й місяця без року. Дата зберігається у 2000 році (високосному),
+/// щоб можна було вибрати 29 лютого.
+struct DayMonthPicker: View {
+    @Binding var date: Date
+
+    private static let leapYear = 2000
+
+    private static var calendar: Calendar {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.locale = .ukrainian
+        return calendar
+    }
+
+    private var components: DateComponents {
+        Calendar.current.dateComponents([.month, .day], from: date)
+    }
+
+    private var daysInMonth: Int {
+        let calendar = Self.calendar
+        let first = calendar.date(from: DateComponents(year: Self.leapYear, month: components.month ?? 1, day: 1)) ?? date
+        return calendar.range(of: .day, in: .month, for: first)?.count ?? 31
+    }
+
+    private var day: Binding<Int> {
+        Binding { components.day ?? 1 } set: { set(day: $0, month: components.month ?? 1) }
+    }
+
+    private var month: Binding<Int> {
+        Binding { components.month ?? 1 } set: { set(day: components.day ?? 1, month: $0) }
+    }
+
+    var body: some View {
+        LabeledContent("Дата") {
+            HStack(spacing: 4) {
+                Picker("День", selection: day) {
+                    ForEach(1...daysInMonth, id: \.self) { Text("\($0)").tag($0) }
+                }
+                Picker("Місяць", selection: month) {
+                    ForEach(Array(Self.calendar.monthSymbols.enumerated()), id: \.offset) { index, name in
+                        Text(name).tag(index + 1)
+                    }
+                }
+            }
+            .labelsHidden()
+            .pickerStyle(.menu)
+        }
+    }
+
+    private func set(day: Int, month: Int) {
+        var calendar = Calendar.current
+        calendar.timeZone = .current
+        let first = calendar.date(from: DateComponents(year: Self.leapYear, month: month, day: 1)) ?? date
+        let maxDay = calendar.range(of: .day, in: .month, for: first)?.count ?? 31
+        date = calendar.date(from: DateComponents(year: Self.leapYear, month: month, day: min(day, maxDay))) ?? date
     }
 }

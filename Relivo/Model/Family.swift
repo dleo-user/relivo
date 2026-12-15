@@ -3,7 +3,7 @@ import SwiftData
 
 // MARK: - Родинні запити
 
-extension RelivoSchemaV1.Contact {
+extension Contact {
     func relations(_ role: FamilyRole) -> [FamilyRelation] {
         familyRelations.filter { $0.role == role }
     }

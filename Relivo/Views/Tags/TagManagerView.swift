@@ -66,7 +66,7 @@ struct TagRow: View {
         HStack(spacing: 12) {
             Circle().fill(tag.color).frame(width: 14, height: 14)
             VStack(alignment: .leading, spacing: 2) {
-                Text(tag.name).font(.headline)
+                Text(tag.displayName).font(.headline)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
         }
@@ -165,7 +165,7 @@ struct TagEditorView: View {
                     if !others.isEmpty {
                         Menu {
                             ForEach(others) { other in
-                                Button(other.name) { merge(tag, into: other) }
+                                Button(other.displayName) { merge(tag, into: other) }
                             }
                         } label: {
                             Label("Об'єднати з іншою міткою", systemImage: "arrow.triangle.merge")

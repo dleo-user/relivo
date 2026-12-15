@@ -63,6 +63,6 @@ extension Color {
     }
 }
 
-extension RelivoSchemaV1.ContactTag {
+extension ContactTag {
     var color: Color { Color(hex: colorHex) ?? Brand.indigo }
 }
