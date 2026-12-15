@@ -10,7 +10,7 @@ struct RelivoApp: App {
         NotifyPrefs.registerDefaults()
         do {
             container = try ModelContainer(
-                for: Schema(versionedSchema: RelivoSchemaV1.self),
+                for: Schema(versionedSchema: RelivoSchemaV2.self),
                 migrationPlan: RelivoMigrationPlan.self
             )
         } catch {
@@ -29,8 +29,22 @@ struct RelivoApp: App {
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
+    @State private var showWelcome = WelcomePrefs.enabled
 
     var body: some View {
+        ZStack {
+            tabs
+            if showWelcome {
+                WelcomeView {
+                    withAnimation(.smooth(duration: 0.3)) { showWelcome = false }
+                }
+                .transition(.opacity)
+                .zIndex(1)
+            }
+        }
+    }
+
+    private var tabs: some View {
         TabView {
             Tab("Сьогодні", systemImage: "sun.max.fill") {
                 HomeView()
@@ -44,6 +58,7 @@ struct RootView: View {
         }
         .tabBarMinimizeBehavior(.onScrollDown)
         .task {
+            SampleData.markLegacyDemo(in: context)
             let scheduler = NotificationScheduler.shared
             scheduler.configure()
             if NotifyPrefs.current.enabled {

@@ -244,8 +244,7 @@ struct RelativeFormView: View {
             Section("Дата народження") {
                 Toggle("Відома", isOn: $draft.hasBirthday.animation())
                 if draft.hasBirthday {
-                    DatePicker("Дата", selection: $draft.birthday, displayedComponents: .date)
-                    Toggle("Рік відомий", isOn: $draft.birthdayYearKnown)
+                    BirthdayDateFields(date: $draft.birthday, yearKnown: $draft.birthdayYearKnown)
                 }
             }
             Section("Нотатка") {

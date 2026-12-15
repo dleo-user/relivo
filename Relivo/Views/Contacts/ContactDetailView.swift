@@ -154,7 +154,7 @@ struct ContactDetailView: View {
 
     private var frequencyText: String {
         let text = FrequencyPreset.describe(days: contact.effectiveFrequencyDays)
-        if let tag = contact.frequencySourceTag { return "\(text) (мітка «\(tag.name)»)" }
+        if let tag = contact.frequencySourceTag { return "\(text) (мітка «\(tag.displayName)»)" }
         return text
     }
 
@@ -237,13 +237,17 @@ struct ContactDetailView: View {
     private func dateSubtitle(_ date: ImportantDate) -> String {
         var parts: [String] = []
         if let next = date.nextOccurrence() {
-            parts.append("\(next.dayMonth), \(RelativeDay.phrase(RelativeDay.daysBetween(.now, next)))")
+            if date.isOngoing(start: next) {
+                parts.append("\(date.dateText(from: next)), триває зараз")
+            } else {
+                parts.append("\(date.dateText(from: next)), \(RelativeDay.phrase(RelativeDay.daysBetween(.now, next)))")
+            }
             if date.kind == .birthday, let age = date.turningAge(on: next) {
                 parts.append("виповнюється \(Plural.years(age))")
             }
         } else if let year = date.year,
                   let past = ImportantDate.makeDate(year: year, month: date.month, day: date.day, calendar: .current) {
-            parts.append(past.dayMonthYear)
+            parts.append(date.isRange ? "\(date.dateText(from: past)) \(year)" : past.dayMonthYear)
         }
         return parts.joined(separator: " · ")
     }

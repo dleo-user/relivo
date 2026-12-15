@@ -111,7 +111,7 @@ enum NotificationPlanner {
                     var lines: [String] = []
                     if event.relationLabel != nil { lines.append("Родина: \(event.contact.displayName).") }
                     let when = daysBefore == 0 ? "Сьогодні" : RelativeDay.phrase(daysBefore).capitalizedFirst
-                    var whenLine = "\(when), \(event.on.dayMonth)"
+                    var whenLine = "\(when), \(event.date.dateText(from: event.on, calendar: calendar))"
                     if event.date.kind == .birthday, let age = event.date.turningAge(on: event.on) {
                         whenLine += ", виповнюється \(Plural.years(age))"
                     }

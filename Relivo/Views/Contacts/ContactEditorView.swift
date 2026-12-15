@@ -17,6 +17,15 @@ struct DateDraft: Identifiable {
     var date = Date()
     var yearKnown = true
     var repeatsYearly = true
+    /// Подія на кілька днів: від `date` до `endDate` включно.
+    var isRange = false
+    var endDate = Date()
+
+    /// Кількість днів події (1, якщо це один день).
+    var durationDays: Int {
+        guard isRange else { return 1 }
+        return max(1, RelativeDay.daysBetween(date, endDate) + 1)
+    }
 }
 
 struct FieldDraft: Identifiable {
@@ -84,13 +93,16 @@ struct ContactDraft {
         otherDates = contact.importantDates
             .filter { $0.kind != .birthday }
             .map { d in
-                DateDraft(
+                let start = calendar.date(from: DateComponents(year: d.year ?? 2000, month: d.month, day: d.day)) ?? .now
+                return DateDraft(
                     id: d.id,
                     kind: d.kind,
                     title: d.title,
-                    date: calendar.date(from: DateComponents(year: d.year ?? 2000, month: d.month, day: d.day)) ?? .now,
+                    date: start,
                     yearKnown: d.year != nil,
-                    repeatsYearly: d.repeatsYearly
+                    repeatsYearly: d.repeatsYearly,
+                    isRange: d.isRange,
+                    endDate: d.endDate(from: start, calendar: calendar)
                 )
             }
         fields = contact.sortedCustomFields.map { FieldDraft(id: $0.id, label: $0.label, value: $0.value) }
@@ -223,7 +235,7 @@ struct ContactEditorView: View {
         return allContacts.first { other in
             let otherDigits = PhoneLinks.digits(other.phone).filter(\.isNumber)
             if digits.count >= 7, otherDigits.count >= 7, digits.suffix(9) == otherDigits.suffix(9) { return true }
-            return !name.isEmpty && other.displayName.localizedCaseInsensitiveCompare(name) == .orderedSame
+            return !name.isEmpty && other.plainName.localizedCaseInsensitiveCompare(name) == .orderedSame
         }
     }
 
@@ -279,7 +291,7 @@ struct ContactEditorView: View {
         let selected = allTags.filter { draft.tagIDs.contains($0.id) }
         guard let days = selected.compactMap(\.defaultFrequencyDays).min(),
               let tag = selected.first(where: { $0.defaultFrequencyDays == days }) else { return nil }
-        return "Частота береться з мітки «\(tag.name)»: \(FrequencyPreset.describe(days: days).lowercased())."
+        return "Частота береться з мітки «\(tag.displayName)»: \(FrequencyPreset.describe(days: days).lowercased())."
     }
 
     private var tagsSection: some View {
@@ -332,8 +344,7 @@ struct ContactEditorView: View {
         Section("Важливі дати") {
             Toggle("День народження", isOn: $draft.hasBirthday.animation())
             if draft.hasBirthday {
-                DatePicker("Дата", selection: $draft.birthday, displayedComponents: .date)
-                Toggle("Рік відомий", isOn: $draft.birthdayYearKnown)
+                BirthdayDateFields(date: $draft.birthday, yearKnown: $draft.birthdayYearKnown)
             }
             ForEach($draft.otherDates) { $item in
                 VStack(alignment: .leading, spacing: 8) {
@@ -345,11 +356,30 @@ struct ContactEditorView: View {
                     if item.kind == .custom {
                         TextField("Назва події", text: $item.title)
                     }
-                    DatePicker("Дата", selection: $item.date, displayedComponents: .date)
+                    DatePicker(item.isRange ? "Від" : "Дата", selection: $item.date, displayedComponents: .date)
+                    Toggle("Кілька днів", isOn: Binding {
+                        item.isRange
+                    } set: { isOn in
+                        withAnimation {
+                            if isOn && $item.endDate.wrappedValue <= $item.date.wrappedValue {
+                                $item.endDate.wrappedValue = Calendar.current.date(byAdding: .day, value: 1, to: $item.date.wrappedValue) ?? $item.date.wrappedValue
+                            }
+                            $item.isRange.wrappedValue = isOn
+                        }
+                    })
+                    if item.isRange {
+                        DatePicker("До", selection: $item.endDate, in: item.date..., displayedComponents: .date)
+                    }
                     Toggle("Щороку", isOn: $item.repeatsYearly)
                 }
             }
             .onDelete { draft.otherDates.remove(atOffsets: $0) }
+            .onChange(of: draft.otherDates.map(\.date)) {
+                // Кінець проміжку не може бути раніше за початок.
+                for index in draft.otherDates.indices where draft.otherDates[index].endDate < draft.otherDates[index].date {
+                    draft.otherDates[index].endDate = draft.otherDates[index].date
+                }
+            }
             Button("Додати подію", systemImage: "plus.circle.fill") {
                 withAnimation { draft.otherDates.append(DateDraft()) }
             }
@@ -405,7 +435,7 @@ struct ContactEditorView: View {
         let name = newTagName.trimmingCharacters(in: .whitespacesAndNewlines)
         newTagName = ""
         guard !name.isEmpty else { return }
-        if let existing = allTags.first(where: { $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
+        if let existing = allTags.first(where: { !$0.isDemo && $0.name.localizedCaseInsensitiveCompare(name) == .orderedSame }) {
             draft.tagIDs.insert(existing.id)
             return
         }
@@ -486,6 +516,7 @@ struct ContactEditorView: View {
             model.month = c.month ?? 1
             model.year = c.year
             model.repeatsYearly = item.repeatsYearly
+            model.durationDays = item.durationDays
         }
 
         // Додаткові поля

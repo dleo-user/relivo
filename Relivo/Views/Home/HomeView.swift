@@ -26,6 +26,8 @@ struct HomeView: View {
     @State private var showSettings = false
     @State private var loggingContact: Contact?
     @State private var hapticTick = 0
+    /// Великий заголовок згорнувся: шестерня ховається, щоб не відволікати від дати вгорі.
+    @State private var titleCollapsed = false
     @Namespace private var zoom
 
     var body: some View {
@@ -79,11 +81,18 @@ struct HomeView: View {
             .scrollContentBackground(.hidden)
             .background(BrandBackground())
             .animation(.spring(duration: 0.4), value: items.map(\.id))
+            .onScrollGeometryChange(for: Bool.self) { geometry in
+                geometry.contentOffset.y + geometry.contentInsets.top > 40
+            } action: { _, collapsed in
+                withAnimation(.smooth(duration: 0.25)) { titleCollapsed = collapsed }
+            }
             .navigationTitle("Сьогодні")
             .navigationSubtitle(now.weekdayDayMonth)
             .toolbar {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("Налаштування", systemImage: "gearshape") { showSettings = true }
+                if !titleCollapsed {
+                    ToolbarItem(placement: .topBarLeading) {
+                        Button("Налаштування", systemImage: "gearshape") { showSettings = true }
+                    }
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     AddContactMenu(showNew: $showAddContact, imported: $importedDraft)
@@ -321,7 +330,7 @@ struct EventRow: View {
     let item: EventItem
 
     private var subtitle: String {
-        var parts = [item.ownerTitle, "\(RelativeDay.phrase(item.daysLeft)), \(item.on.dayMonth)"]
+        var parts = [item.ownerTitle, item.whenText]
         if item.relationLabel != nil { parts.insert(item.contact.displayName, at: 1) }
         if item.date.kind == .birthday, let age = item.date.turningAge(on: item.on) {
             parts.append("виповнюється \(Plural.years(age))")
@@ -388,16 +397,27 @@ struct FirstLaunchView: View {
             Button {
                 onAdd()
             } label: {
-                Label("Додати контакт", systemImage: "plus")
-                    .font(.headline)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 6)
+                // Невидима копія іконки праворуч врівноважує ту, що ліворуч,
+                // тож текст стоїть точно по центру кнопки.
+                HStack(spacing: 8) {
+                    Image(systemName: "plus")
+                    Text("Додати контакт")
+                    Image(systemName: "plus").hidden()
+                }
+                .font(.headline)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent)
-            Button("Показати на прикладі") {
-                withAnimation(.spring) { SampleData.populate(in: context) }
+            VStack(spacing: 4) {
+                Button("Показати демо-контакти") {
+                    withAnimation(.spring) { SampleData.populate(in: context) }
+                }
+                .font(.subheadline)
+                Text("Прибрати їх можна в Налаштуваннях → «Демо-дані».")
+                    .font(.caption)
+                    .foregroundStyle(.tertiary)
             }
-            .font(.subheadline)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
