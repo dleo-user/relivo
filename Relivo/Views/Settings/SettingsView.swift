@@ -2,6 +2,7 @@ import SwiftUI
 import SwiftData
 import UIKit
 import UserNotifications
+import UniformTypeIdentifiers
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
@@ -24,6 +25,12 @@ struct SettingsView: View {
     @State private var testTick = 0
     @State private var confirmRemoveDemo = false
     @State private var demoTick = 0
+
+    @State private var exportItem: ExportItem?
+    @State private var showImporter = false
+    @State private var pendingImport: Backup.File?
+    @State private var backupMessage: BackupMessage?
+    @State private var backupTick = 0
 
     private var hasDemo: Bool { !demoContacts.isEmpty || !demoTags.isEmpty }
 
@@ -126,6 +133,15 @@ struct SettingsView: View {
                          : "Вигадані люди й мітки, щоб подивитися, як працює Relivo. Ваші контакти не змінюються.")
                 }
 
+                Section {
+                    Button("Експортувати копію", systemImage: "square.and.arrow.up") { exportBackup() }
+                    Button("Відновити з файлу", systemImage: "square.and.arrow.down") { showImporter = true }
+                } header: {
+                    Text("Резервна копія")
+                } footer: {
+                    Text("Усі люди, історія, мітки, дати, родинні зв'язки й фото в одному файлі JSON. Збережіть його у «Файли» або надішліть собі, особливо перед перевстановленням Relivo.")
+                }
+
                 Section("Про застосунок") {
                     LabeledContent("Версія", value: appVersion)
                 }
@@ -147,6 +163,30 @@ struct SettingsView: View {
                 Button("Скасувати", role: .cancel) {}
             } message: {
                 Text("Зникнуть усі записи з позначкою \(SampleData.marker): люди, їхня історія, дати й мітки. Ваші контакти лишаться.")
+            }
+            .sensoryFeedback(.success, trigger: backupTick)
+            .sheet(item: $exportItem) { item in
+                ShareSheet(items: [item.url])
+                    .presentationDetents([.medium, .large])
+                    .ignoresSafeArea()
+            }
+            .fileImporter(isPresented: $showImporter, allowedContentTypes: [.json]) { result in
+                handlePicked(result)
+            }
+            .confirmationDialog(
+                "Відновити з копії?",
+                isPresented: Binding(get: { pendingImport != nil }, set: { if !$0 { pendingImport = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingImport
+            ) { file in
+                Button("Об'єднати з поточними") { runImport(file, mode: .merge) }
+                Button("Замінити все", role: .destructive) { runImport(file, mode: .replace) }
+                Button("Скасувати", role: .cancel) {}
+            } message: { file in
+                Text(importPrompt(for: file))
+            }
+            .alert(item: $backupMessage) { message in
+                Alert(title: Text(message.title), message: Text(message.text), dismissButton: .default(Text("Гаразд")))
             }
             .task { await refreshStatus(requestIfNeeded: false) }
             .onChange(of: scenePhase) { _, phase in
@@ -173,7 +213,75 @@ struct SettingsView: View {
         }
     }
 
+    // MARK: - Резервна копія
+
+    private func exportBackup() {
+        do {
+            exportItem = ExportItem(url: try Backup.exportToTemporaryFile(from: context, appVersion: appVersion))
+        } catch {
+            backupMessage = BackupMessage(title: "Не вдалося створити копію", text: error.localizedDescription)
+        }
+    }
+
+    private func handlePicked(_ result: Result<URL, Error>) {
+        switch result {
+        case .success(let url):
+            do {
+                pendingImport = try Backup.read(from: url)
+            } catch {
+                backupMessage = BackupMessage(title: "Не вдалося відкрити файл", text: error.localizedDescription)
+            }
+        case .failure(let error):
+            backupMessage = BackupMessage(title: "Не вдалося відкрити файл", text: error.localizedDescription)
+        }
+    }
+
+    private func importPrompt(for file: Backup.File) -> String {
+        let date = file.exportedAt.formatted(date: .long, time: .shortened)
+        return "Копія від \(date): \(Backup.summary(of: file).text).\n\n«Об'єднати» додасть записи, яких ще немає на телефоні. «Замінити все» спершу видалить усі поточні дані Relivo."
+    }
+
+    private func runImport(_ file: Backup.File, mode: Backup.Mode) {
+        pendingImport = nil
+        do {
+            let added = try withAnimation(.spring) { try Backup.apply(file, mode: mode, to: context) }
+            backupTick += 1
+            reschedule()
+            backupMessage = BackupMessage(
+                title: mode == .replace ? "Дані відновлено" : "Копію об'єднано",
+                text: added.contacts + added.interactions + added.tags + added.dates + added.familyLinks == 0
+                    ? "Усе з цього файлу вже є на телефоні."
+                    : "Додано \(added.text)."
+            )
+        } catch {
+            context.rollback()
+            backupMessage = BackupMessage(title: "Не вдалося відновити", text: error.localizedDescription)
+        }
+    }
+
     private func reschedule() {
         NotificationScheduler.shared.scheduleRefresh(container: context.container)
     }
+}
+
+private struct ExportItem: Identifiable {
+    let id = UUID()
+    let url: URL
+}
+
+private struct BackupMessage: Identifiable {
+    let id = UUID()
+    let title: String
+    let text: String
+}
+
+/// Системне меню «Поділитися»: «Зберегти у Файли», AirDrop, месенджери.
+private struct ShareSheet: UIViewControllerRepresentable {
+    let items: [Any]
+
+    func makeUIViewController(context: Context) -> UIActivityViewController {
+        UIActivityViewController(activityItems: items, applicationActivities: nil)
+    }
+
+    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
