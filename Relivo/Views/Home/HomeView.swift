@@ -8,15 +8,6 @@ struct DueItem: Identifiable {
     var id: UUID { contact.id }
 }
 
-/// Найближча важлива дата.
-struct EventItem: Identifiable {
-    let date: ImportantDate
-    let contact: Contact
-    let on: Date
-    let daysLeft: Int
-    var id: UUID { date.id }
-}
-
 struct HomeView: View {
     /// Скільки днів уперед показувати в «Найближчі».
     static let upcomingWindow = 7
@@ -31,6 +22,8 @@ struct HomeView: View {
 
     @State private var now = Date()
     @State private var showAddContact = false
+    @State private var importedDraft: ImportedDraft?
+    @State private var showSettings = false
     @State private var loggingContact: Contact?
     @State private var hapticTick = 0
     @Namespace private var zoom
@@ -89,16 +82,28 @@ struct HomeView: View {
             .navigationTitle("Сьогодні")
             .navigationSubtitle(now.weekdayDayMonth)
             .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("Налаштування", systemImage: "gearshape") { showSettings = true }
+                }
                 ToolbarItem(placement: .topBarTrailing) {
-                    Button("Додати контакт", systemImage: "plus") { showAddContact = true }
+                    AddContactMenu(showNew: $showAddContact, imported: $importedDraft)
                 }
             }
             .navigationDestination(for: Contact.self) { contact in
                 ContactDetailView(contact: contact)
                     .navigationTransition(.zoom(sourceID: contact.id, in: zoom))
             }
+            .navigationDestination(for: FamilyTreeRoute.self) { route in
+                FamilyTreeView(root: route.contact)
+            }
             .sheet(isPresented: $showAddContact) {
                 ContactEditorView(contact: nil)
+            }
+            .sheet(item: $importedDraft) { item in
+                ContactEditorView(contact: nil, draft: item.draft)
+            }
+            .sheet(isPresented: $showSettings) {
+                SettingsView()
             }
             .sheet(item: $loggingContact) { contact in
                 LogInteractionSheet(contact: contact)
@@ -126,16 +131,7 @@ struct HomeView: View {
     }
 
     private var eventItems: [EventItem] {
-        let calendar = Calendar.current
-        return importantDates
-            .compactMap { date -> EventItem? in
-                guard let contact = date.contact, contact.isFullContact,
-                      let next = date.nextOccurrence(from: now, calendar: calendar) else { return nil }
-                let days = RelativeDay.daysBetween(now, next, calendar: calendar)
-                guard days <= Self.eventsWindow else { return nil }
-                return EventItem(date: date, contact: contact, on: next, daysLeft: days)
-            }
-            .sorted { $0.daysLeft < $1.daysLeft }
+        UpcomingEvents.items(from: importantDates, now: now, window: Self.eventsWindow)
     }
 
     // MARK: - Sections
@@ -325,7 +321,8 @@ struct EventRow: View {
     let item: EventItem
 
     private var subtitle: String {
-        var parts = [item.contact.displayName, "\(RelativeDay.phrase(item.daysLeft)), \(item.on.dayMonth)"]
+        var parts = [item.ownerTitle, "\(RelativeDay.phrase(item.daysLeft)), \(item.on.dayMonth)"]
+        if item.relationLabel != nil { parts.insert(item.contact.displayName, at: 1) }
         if item.date.kind == .birthday, let age = item.date.turningAge(on: item.on) {
             parts.append("виповнюється \(Plural.years(age))")
         }
@@ -404,6 +401,25 @@ struct FirstLaunchView: View {
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
+    }
+}
+
+/// Кнопка «+»: новий контакт або з адресної книги iPhone.
+struct AddContactMenu: View {
+    @Binding var showNew: Bool
+    @Binding var imported: ImportedDraft?
+
+    var body: some View {
+        Menu {
+            Button("Новий контакт", systemImage: "person.badge.plus") { showNew = true }
+            Button("З адресної книги", systemImage: "book.closed") {
+                AddressBookPicker.shared.present { draft in
+                    imported = ImportedDraft(draft: draft)
+                }
+            }
+        } label: {
+            Label("Додати контакт", systemImage: "plus")
+        }
     }
 }
 

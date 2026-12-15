@@ -49,6 +49,17 @@ enum SampleData {
             andriy.addRelative(olya, role: .partner, partnerStatus: .spouse, in: context)
             andriy.phone = "+380 67 000 00 00"
             andriy.telegram = "@andriy"
+
+            // Простий запис у родинному дереві: мама Андрія з днем народження.
+            let mother = Contact(firstName: "Галина", lastName: "Коваленко", isFullContact: false)
+            mother.gender = .female
+            context.insert(mother)
+            andriy.addRelative(mother, role: .parent, in: context)
+            let soon = calendar.date(byAdding: .day, value: 9, to: now) ?? now
+            let c = calendar.dateComponents([.month, .day], from: soon)
+            let birthday = ImportantDate(kindRaw: ImportantDateKind.birthday.rawValue, day: c.day ?? 1, month: c.month ?? 1, year: 1968)
+            context.insert(birthday)
+            mother.importantDates.append(birthday)
         }
 
         if let daryna = created["Дарина"] {
