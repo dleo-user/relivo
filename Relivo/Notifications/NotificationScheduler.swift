@@ -70,13 +70,13 @@ enum NotificationPlanner {
 
         func stamp(_ date: Date) -> String {
             let c = calendar.dateComponents([.year, .month, .day], from: date)
-            return String(format: "%04d%02d%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0)
+            return String(format: "%04ld%02ld%02ld", c.year ?? 0, c.month ?? 0, c.day ?? 0)
         }
 
         if prefs.due {
             let dues: [(contact: Contact, due: Date)] = contacts
                 .filter { $0.isFullContact && $0.notificationsEnabled }
-                .compactMap { contact in contact.dueDate(calendar: calendar).map { (contact, $0) } }
+                .compactMap { contact in contact.dueDate(calendar: calendar).map { (contact: contact, due: $0) } }
                 .sorted { $0.due < $1.due }
 
             for offset in 0..<dueHorizonDays {
