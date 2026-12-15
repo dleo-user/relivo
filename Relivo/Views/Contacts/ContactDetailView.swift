@@ -10,6 +10,7 @@ struct ContactDetailView: View {
 
     @State private var showEditor = false
     @State private var showLog = false
+    @State private var showBirthday = false
     @State private var confirmDelete = false
     @State private var isDeleting = false
     @State private var hapticTick = 0
@@ -25,7 +26,7 @@ struct ContactDetailView: View {
                     rhythmCard
                     if !contact.tags.isEmpty { tagsCard }
                     if hasContactInfo { contactInfoCard }
-                    if !contact.importantDates.isEmpty || !contact.relativeBirthdays.isEmpty { datesCard }
+                    datesCard
                     familyCard
                     historyCard
                     if !contact.notes.isEmpty { notesCard }
@@ -56,6 +57,9 @@ struct ContactDetailView: View {
         .sheet(isPresented: $showLog) {
             LogInteractionSheet(contact: contact)
         }
+        .sheet(isPresented: $showBirthday) {
+            BirthdaySheet(contact: contact)
+        }
         .confirmationDialog("Видалити \(contact.displayName)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Видалити", role: .destructive) { deleteContact() }
         } message: {
@@ -70,10 +74,10 @@ struct ContactDetailView: View {
         VStack(spacing: 10) {
             AvatarView(contact: contact, size: 104)
                 .shadow(color: Brand.indigo.opacity(0.25), radius: 16, y: 8)
-            Text(contact.displayName)
+            DemoName(contact: contact)
                 .font(.title.bold())
                 .multilineTextAlignment(.center)
-            if !contact.nickname.isEmpty && contact.nickname != contact.displayName {
+            if !contact.nickname.isEmpty && contact.nickname != contact.plainName {
                 Text("«\(contact.nickname)»")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
@@ -202,13 +206,44 @@ struct ContactDetailView: View {
     private var datesCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle("Важливі дати", symbol: "gift.fill")
+            if contact.birthday == nil {
+                // День народження — найчастіша дата, тож додаємо її одним дотиком.
+                Button { showBirthday = true } label: {
+                    HStack(spacing: 12) {
+                        SymbolBadge(symbol: "birthday.cake", tint: .pink)
+                        Text("Додати день народження")
+                            .font(.subheadline.weight(.semibold))
+                        Spacer()
+                        Image(systemName: "plus.circle.fill")
+                            .font(.title3)
+                            .foregroundStyle(.pink)
+                    }
+                    .contentShape(.rect)
+                }
+                .buttonStyle(.plain)
+            }
             ForEach(contact.importantDates.sorted { ($0.month, $0.day) < ($1.month, $1.day) }) { date in
-                HStack(spacing: 12) {
+                let row = HStack(spacing: 12) {
                     SymbolBadge(symbol: date.kind.symbol, tint: date.kind.tint)
                     VStack(alignment: .leading, spacing: 2) {
                         Text(date.displayTitle).font(.subheadline.weight(.semibold))
                         Text(dateSubtitle(date)).font(.caption).foregroundStyle(.secondary)
                     }
+                    Spacer(minLength: 0)
+                }
+                if date.kind == .birthday {
+                    Button { showBirthday = true } label: {
+                        HStack {
+                            row
+                            Image(systemName: "chevron.right")
+                                .font(.caption.weight(.semibold))
+                                .foregroundStyle(.tertiary)
+                        }
+                        .contentShape(.rect)
+                    }
+                    .buttonStyle(.plain)
+                } else {
+                    row
                 }
             }
             ForEach(sortedRelativeBirthdays) { entry in
@@ -453,7 +488,7 @@ struct FamilyRow: View {
         HStack(spacing: 12) {
             AvatarView(contact: relation.other, size: 36)
             VStack(alignment: .leading, spacing: 1) {
-                Text(relation.other.displayName).font(.subheadline.weight(.semibold))
+                DemoName(contact: relation.other, compact: true).font(.subheadline.weight(.semibold))
                 Text(relation.label).font(.caption).foregroundStyle(.secondary)
             }
             Spacer()

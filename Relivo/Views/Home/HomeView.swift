@@ -308,7 +308,7 @@ struct DueRow: View {
         HStack(spacing: 12) {
             AvatarView(contact: item.contact, size: 46)
             VStack(alignment: .leading, spacing: 3) {
-                Text(item.contact.displayName)
+                DemoName(contact: item.contact)
                     .font(.headline)
                     .lineLimit(1)
                 Text(statusText)

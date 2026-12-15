@@ -236,10 +236,17 @@ struct TreePersonNode: View {
                             .accessibilityHidden(true)
                     }
                 }
+                .overlay(alignment: .bottom) {
+                    if contact.isDemo {
+                        DemoBadge(compact: true)
+                            .offset(y: 4)
+                            .accessibilityHidden(true)
+                    }
+                }
                 .shadow(color: Brand.indigo.opacity(isCenter ? 0.3 : 0.12), radius: isCenter ? 12 : 6, y: 4)
                 .padding(.top, isCenter ? 0 : 6)
             VStack(spacing: 1) {
-                Text(contact.displayName)
+                Text(contact.plainName)
                     .font(.caption.weight(.semibold))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)

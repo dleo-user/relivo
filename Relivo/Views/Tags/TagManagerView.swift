@@ -66,7 +66,7 @@ struct TagRow: View {
         HStack(spacing: 12) {
             Circle().fill(tag.color).frame(width: 14, height: 14)
             VStack(alignment: .leading, spacing: 2) {
-                Text(tag.displayName).font(.headline)
+                DemoName(tag: tag).font(.headline)
                 Text(subtitle).font(.caption).foregroundStyle(.secondary)
             }
         }

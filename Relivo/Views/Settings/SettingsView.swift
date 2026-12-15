@@ -16,7 +16,6 @@ struct SettingsView: View {
     @AppStorage(NotifyPrefs.datesKey) private var dates = true
     @AppStorage(NotifyPrefs.daysBeforeKey) private var daysBefore = 1
 
-    @AppStorage(WelcomePrefs.enabledKey) private var welcomeEnabled = true
 
     @Query(filter: #Predicate<Contact> { $0.isDemo == true }) private var demoContacts: [Contact]
     @Query(filter: #Predicate<ContactTag> { $0.isDemo == true }) private var demoTags: [ContactTag]
@@ -116,20 +115,12 @@ struct SettingsView: View {
                 }
 
                 Section {
-                    Toggle("Вітальний екран", isOn: $welcomeEnabled)
-                } header: {
-                    Text("Вигляд")
-                } footer: {
-                    Text("Під час запуску Relivo показує цитату про дружбу. Проведіть угору, щоб перейти до своїх зв'язків.")
-                }
-
-                Section {
                     Toggle("Демо-контакти", isOn: demoBinding)
                 } header: {
                     Text("Демо-дані")
                 } footer: {
                     Text(hasDemo
-                         ? "Вигадані люди й мітки з позначкою \(SampleData.marker). Вимкніть, щоб прибрати їх разом з усім, що до них додано."
+                         ? "Вигадані люди й мітки з позначкою DEMO. Вимкніть, щоб прибрати їх разом з усім, що до них додано."
                          : "Вигадані люди й мітки, щоб подивитися, як працює Relivo. Ваші контакти не змінюються.")
                 }
 
@@ -162,7 +153,7 @@ struct SettingsView: View {
                 }
                 Button("Скасувати", role: .cancel) {}
             } message: {
-                Text("Зникнуть усі записи з позначкою \(SampleData.marker): люди, їхня історія, дати й мітки. Ваші контакти лишаться.")
+                Text("Зникнуть усі записи з позначкою DEMO: люди, їхня історія, дати й мітки. Ваші контакти лишаться.")
             }
             .sensoryFeedback(.success, trigger: backupTick)
             .sheet(item: $exportItem) { item in

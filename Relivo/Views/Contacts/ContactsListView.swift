@@ -126,7 +126,7 @@ struct ContactsListView: View {
                 } header: {
                     HStack {
                         Circle().fill(tag.color).frame(width: 10, height: 10)
-                        Text(tag.displayName)
+                        DemoName(tag: tag)
                         Spacer()
                         Text("\(members.count)").foregroundStyle(.secondary)
                     }
@@ -173,7 +173,7 @@ struct ContactRow: View {
         HStack(spacing: 12) {
             AvatarView(contact: contact, size: 42)
             VStack(alignment: .leading, spacing: 3) {
-                Text(contact.displayName).font(.headline).lineLimit(1)
+                DemoName(contact: contact).font(.headline).lineLimit(1)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle((contact.daysUntilDue() ?? 1) < 0 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
