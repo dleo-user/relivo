@@ -11,6 +11,7 @@ struct ContactsListView: View {
     @State private var groupByTags = false
     @State private var showAddContact = false
     @State private var importedDraft: ImportedDraft?
+    @State private var pendingDelete: Contact?
     @Namespace private var zoom
 
     private var filtered: [Contact] {
@@ -49,8 +50,22 @@ struct ContactsListView: View {
                     }
                 } else if list.isEmpty {
                     Section {
-                        ContentUnavailableView.search(text: search)
+                        if search.trimmingCharacters(in: .whitespaces).isEmpty {
+                            ContentUnavailableView {
+                                Label("Нікого з такими мітками", systemImage: "tag.slash")
+                            } description: {
+                                Text("Виберіть інші мітки або покажіть усіх.")
+                            } actions: {
+                                Button("Показати всіх") {
+                                    withAnimation(.snappy) { selectedTagIDs.removeAll() }
+                                }
+                                .buttonStyle(.glass)
+                            }
                             .listRowBackground(Color.clear)
+                        } else {
+                            ContentUnavailableView.search(text: search)
+                                .listRowBackground(Color.clear)
+                        }
                     }
                 } else if groupByTags {
                     groupedSections(list)
@@ -73,7 +88,9 @@ struct ContactsListView: View {
                         withAnimation(.spring) { groupByTags.toggle() }
                     } label: {
                         Label("Групувати за мітками", systemImage: groupByTags ? "rectangle.stack.fill" : "rectangle.stack")
+                            .contentTransition(.symbolEffect(.replace))
                     }
+                    .sensoryFeedback(.selection, trigger: groupByTags)
                 }
                 ToolbarItem(placement: .topBarTrailing) {
                     AddContactMenu(showNew: $showAddContact, imported: $importedDraft)
@@ -92,27 +109,73 @@ struct ContactsListView: View {
             .sheet(item: $importedDraft) { item in
                 ContactEditorView(contact: nil, draft: item.draft)
             }
+            .confirmationDialog(
+                "Видалити \(pendingDelete?.displayName ?? "контакт")?",
+                isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
+                titleVisibility: .visible,
+                presenting: pendingDelete
+            ) { contact in
+                Button("Видалити", role: .destructive) {
+                    withAnimation(.spring(duration: 0.35)) { context.delete(contact) }
+                    try? context.save()
+                    Haptics.warning()
+                    pendingDelete = nil
+                }
+            } message: { _ in
+                Text("Історію спілкування і важливі дати також буде видалено.")
+            }
         }
     }
 
+    /// Фільтр за мітками: скляні капсули над списком, які зливаються між собою.
     private var tagFilter: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(tags) { tag in
-                    let selected = selectedTagIDs.contains(tag.id)
-                    Button {
-                        withAnimation(.snappy) {
-                            if selected { selectedTagIDs.remove(tag.id) } else { selectedTagIDs.insert(tag.id) }
+            GlassEffectContainer(spacing: 8) {
+                HStack(spacing: 8) {
+                    if !selectedTagIDs.isEmpty {
+                        Button {
+                            withAnimation(.snappy) { selectedTagIDs.removeAll() }
+                        } label: {
+                            Image(systemName: "xmark")
+                                .font(.footnote.weight(.bold))
+                                .foregroundStyle(.secondary)
+                                .padding(9)
+                                .contentShape(.circle)
                         }
-                    } label: {
-                        TagChip(tag: tag, selected: selected)
+                        .buttonStyle(.plain)
+                        .glassEffect(.regular.interactive(), in: .circle)
+                        .accessibilityLabel("Скинути фільтр")
+                        .transition(.scale.combined(with: .opacity))
                     }
-                    .buttonStyle(.plain)
-                    .sensoryFeedback(.selection, trigger: selected)
+                    ForEach(tags) { tag in
+                        let selected = selectedTagIDs.contains(tag.id)
+                        Button {
+                            withAnimation(.snappy) {
+                                if selected { selectedTagIDs.remove(tag.id) } else { selectedTagIDs.insert(tag.id) }
+                            }
+                        } label: {
+                            DemoName(tag: tag, compact: true)
+                                .font(.footnote.weight(.semibold))
+                                .lineLimit(1)
+                                .foregroundStyle(selected ? Color.white : tag.color)
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 7)
+                                .contentShape(.capsule)
+                        }
+                        .buttonStyle(.plain)
+                        .glassEffect(
+                            selected ? Glass.regular.tint(tag.color).interactive() : Glass.regular.tint(tag.color.opacity(0.10)).interactive(),
+                            in: .capsule
+                        )
+                        .accessibilityAddTraits(selected ? .isSelected : [])
+                    }
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 4)
             }
-            .padding(.horizontal, 20)
         }
+        .scrollClipDisabled()
+        .sensoryFeedback(.selection, trigger: selectedTagIDs)
     }
 
     @ViewBuilder
@@ -150,10 +213,9 @@ struct ContactsListView: View {
         }
         .matchedTransitionSource(id: contact.id, in: zoom)
         .swipeActions(edge: .trailing) {
-            Button("Видалити", systemImage: "trash", role: .destructive) {
-                withAnimation { context.delete(contact) }
-                try? context.save()
-            }
+            // Без role: .destructive, щоб рядок не зникав до підтвердження.
+            Button("Видалити", systemImage: "trash") { pendingDelete = contact }
+                .tint(.red)
         }
     }
 }

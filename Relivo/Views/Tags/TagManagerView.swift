@@ -30,6 +30,7 @@ struct TagManagerView: View {
                     .onDelete { offsets in
                         for index in offsets { context.delete(tags[index]) }
                         try? context.save()
+                        Haptics.warning()
                     }
                     .onMove(perform: move)
                 }
@@ -213,6 +214,7 @@ struct TagEditorView: View {
         case .custom: target.defaultFrequencyDays = customDays
         }
         try? context.save()
+        Haptics.success()
         dismiss()
     }
 

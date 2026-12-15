@@ -57,6 +57,7 @@ struct LogInteractionSheet: View {
     private func save() {
         contact.logInteraction(kind, date: date, note: note.trimmingCharacters(in: .whitespacesAndNewlines), in: context)
         try? context.save()
+        Haptics.success()
         dismiss()
     }
 }
