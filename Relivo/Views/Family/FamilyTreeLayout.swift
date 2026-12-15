@@ -16,36 +16,76 @@ struct TreeNode: Identifiable {
         /// `anchor` — людина, з якою цей родич пов'язаний безпосередньо.
         case person(Contact, label: String, anchor: Contact)
         case empty(EmptySlot)
+        /// Підпис групи («Інші родичі»).
+        case caption(String)
     }
 
     let id: String
     let content: Content
     var position: CGPoint
 
-    var isEmpty: Bool {
-        if case .empty = content { return true }
+    var isCaption: Bool {
+        if case .caption = content { return true }
         return false
     }
 }
 
+/// Лінія між центрами аватарок. Малюється під вузлами.
 struct TreeLine: Identifiable {
+    enum Kind {
+        /// Пара: партнери або батьки поруч.
+        case straight
+        /// Від пари вниз до дитини: плавна S-подібна крива.
+        case descent
+        /// Брати й сестри без батьків у дереві: дуга зверху.
+        case arc
+    }
+
     let id: Int
-    var points: [CGPoint]
+    let kind: Kind
+    var from: CGPoint
+    var to: CGPoint
     let dashed: Bool
+
+    var path: Path {
+        var path = Path()
+        path.move(to: from)
+        switch kind {
+        case .straight:
+            path.addLine(to: to)
+        case .descent:
+            let bend = (to.y - from.y) * 0.6
+            path.addCurve(
+                to: to,
+                control1: CGPoint(x: from.x, y: from.y + bend),
+                control2: CGPoint(x: to.x, y: to.y - bend)
+            )
+        case .arc:
+            let lift: CGFloat = 70
+            path.addCurve(
+                to: to,
+                control1: CGPoint(x: from.x, y: from.y - lift),
+                control2: CGPoint(x: to.x, y: to.y - lift)
+            )
+        }
+        return path
+    }
 }
 
 struct TreeLayout {
     var nodes: [TreeNode] = []
     var lines: [TreeLine] = []
     var size: CGSize = .zero
+    /// Де в дереві людина в центрі (для прокрутки до неї).
+    var focusPoint: CGPoint = .zero
 }
 
-/// Розкладка родинного дерева: бабусі й дідусі → батьки → брати/сестри, друг, партнер → діти.
+/// Розкладка родинного дерева: бабусі й дідусі → батьки → брати/сестри, людина, партнер → діти → інші родичі.
 enum FamilyTreeLayout {
-    static let nodeSize = CGSize(width: 100, height: 132)
-    static let step: CGFloat = 116
-    static let rowGap: CGFloat = 196
-    static let padding: CGFloat = 48
+    static let nodeSize = CGSize(width: 104, height: 140)
+    static let step: CGFloat = 120
+    static let rowGap: CGFloat = 200
+    static let padding: CGFloat = 56
     /// Відступ від верху вузла до центру аватарки.
     static let avatarCenterOffset: CGFloat = 36
 
@@ -65,42 +105,41 @@ enum FamilyTreeLayout {
             return true
         }
 
-        func addLine(_ points: [CGPoint], dashed: Bool) {
+        func avatar(_ p: CGPoint) -> CGPoint {
+            CGPoint(x: p.x, y: p.y - nodeSize.height / 2 + avatarCenterOffset)
+        }
+
+        func addLine(_ kind: TreeLine.Kind, from: CGPoint, to: CGPoint, dashed: Bool) {
             lineCounter += 1
-            layout.lines.append(TreeLine(id: lineCounter, points: points, dashed: dashed))
+            layout.lines.append(TreeLine(id: lineCounter, kind: kind, from: from, to: to, dashed: dashed))
         }
 
         func personID(_ contact: Contact) -> String { "c-\(contact.id)" }
 
-        /// Лінії «батьки → діти» через спільну горизонтальну шину.
-        func connect(parents: [Point], children: [Point]) {
-            guard !children.isEmpty, !(parents.isEmpty && children.count < 2) else { return }
-            let half = nodeSize.height / 2
-            let childTop = children.map(\.at.y).min()! - half
-            let busY: CGFloat
-            if let parentY = parents.map(\.at.y).max() {
-                busY = (parentY + half + childTop) / 2
-            } else {
-                busY = childTop - 22
+        /// Пара батьків з'єднується прямою, від її середини до кожної дитини йде крива.
+        func descend(parents: [Point], children: [Point], coupleAlreadyDrawn: Bool = false) {
+            guard !children.isEmpty else { return }
+            let parentCenters = parents.map { avatar($0.at) }
+            if parentCenters.isEmpty {
+                // Без батьків: брати й сестри з'єднуються з першою дитиною дугою.
+                guard let first = children.first else { return }
+                for child in children.dropFirst() {
+                    addLine(.arc, from: avatar(first.at), to: avatar(child.at), dashed: child.dashed)
+                }
+                return
             }
-            let xs = parents.map(\.at.x) + children.map(\.at.x)
-            let busDashed = (parents.isEmpty ? false : parents.allSatisfy(\.dashed)) || children.allSatisfy(\.dashed)
-            if let minX = xs.min(), let maxX = xs.max(), maxX - minX > 0.5 {
-                addLine([CGPoint(x: minX, y: busY), CGPoint(x: maxX, y: busY)], dashed: busDashed)
+            let xs = parentCenters.map(\.x)
+            let union = CGPoint(x: (xs.min()! + xs.max()!) / 2, y: parentCenters[0].y)
+            if parentCenters.count > 1 && !coupleAlreadyDrawn {
+                let sorted = parents.sorted { $0.at.x < $1.at.x }
+                for (a, b) in zip(sorted, sorted.dropFirst()) {
+                    addLine(.straight, from: avatar(a.at), to: avatar(b.at), dashed: a.dashed || b.dashed)
+                }
             }
-            for parent in parents {
-                addLine([CGPoint(x: parent.at.x, y: parent.at.y + half), CGPoint(x: parent.at.x, y: busY)], dashed: parent.dashed)
-            }
+            let parentsDashed = parents.allSatisfy(\.dashed)
             for child in children {
-                addLine([CGPoint(x: child.at.x, y: busY), CGPoint(x: child.at.x, y: child.at.y - half)], dashed: child.dashed)
+                addLine(.descent, from: union, to: avatar(child.at), dashed: parentsDashed || child.dashed)
             }
-        }
-
-        /// Горизонтальна лінія між сусідніми вузлами ряду (партнери).
-        func connectSideBySide(_ a: CGPoint, _ b: CGPoint, dashed: Bool) {
-            let y = a.y - nodeSize.height / 2 + avatarCenterOffset
-            let (left, right) = a.x < b.x ? (a, b) : (b, a)
-            addLine([CGPoint(x: left.x + 40, y: y), CGPoint(x: right.x - 34, y: y)], dashed: dashed)
         }
 
         // Центр
@@ -117,7 +156,7 @@ enum FamilyTreeLayout {
         for relation in current {
             let p = CGPoint(x: x, y: 0)
             if addNode(personID(relation.other), .person(relation.other, label: relation.label, anchor: focus), at: p) {
-                connectSideBySide(previous, p, dashed: false)
+                addLine(.straight, from: avatar(previous), to: avatar(p), dashed: false)
                 if currentPartnerPoint == nil { currentPartnerPoint = p }
                 previous = p
                 x += step
@@ -127,7 +166,7 @@ enum FamilyTreeLayout {
             let p = CGPoint(x: x, y: 0)
             let slot = EmptySlot(anchor: focus, role: .partner, gender: .unspecified, title: "Партнер")
             if addNode(slot.id, .empty(slot), at: p) {
-                connectSideBySide(previous, p, dashed: true)
+                addLine(.straight, from: avatar(previous), to: avatar(p), dashed: true)
                 previous = p
                 x += step
             }
@@ -135,7 +174,7 @@ enum FamilyTreeLayout {
         for relation in former {
             let p = CGPoint(x: x, y: 0)
             if addNode(personID(relation.other), .person(relation.other, label: relation.label, anchor: focus), at: p) {
-                connectSideBySide(previous, p, dashed: true)
+                addLine(.straight, from: avatar(previous), to: avatar(p), dashed: true)
                 previous = p
                 x += step
             }
@@ -161,16 +200,16 @@ enum FamilyTreeLayout {
             }
         }
 
+        func missingGenders(for existing: [Contact]) -> [Gender] {
+            guard !hideEmpty, existing.count < 2 else { return [] }
+            if existing.isEmpty { return [.female, .male] }
+            return [existing.contains { $0.gender == .female } ? .male : .female]
+        }
+
         func addGrandparents(of parent: Contact, at parentPoint: CGPoint) {
             let grandparents = parent.parents
-            var entries: [(contact: Contact?, gender: Gender)] = grandparents.map { ($0, $0.gender) }
-            if !hideEmpty && grandparents.count < 2 {
-                let genders = Set(grandparents.map(\.gender))
-                let missing: [Gender] = grandparents.isEmpty
-                    ? [.female, .male]
-                    : [genders.contains(.female) ? .male : .female]
-                entries += missing.map { (nil, $0) }
-            }
+            var entries: [(contact: Contact?, gender: Gender)] = grandparents.map { (contact: $0, gender: $0.gender) }
+            entries += missingGenders(for: grandparents).map { (contact: nil, gender: $0) }
             var points: [Point] = []
             for (index, entry) in entries.enumerated() {
                 let gx = parentPoint.x + (CGFloat(index) - CGFloat(entries.count - 1) / 2) * step
@@ -190,19 +229,13 @@ enum FamilyTreeLayout {
                     }
                 }
             }
-            connect(parents: points, children: [Point(at: parentPoint, dashed: false)])
+            descend(parents: points, children: [Point(at: parentPoint, dashed: false)])
         }
 
         // Батьки, а над кожним — його батьки
         let parents = focus.parents
-        var parentEntries: [(contact: Contact?, gender: Gender)] = parents.map { ($0, $0.gender) }
-        if !hideEmpty && parents.count < 2 {
-            let genders = Set(parents.map(\.gender))
-            let missing: [Gender] = parents.isEmpty
-                ? [.female, .male]
-                : [genders.contains(.female) ? .male : .female]
-            parentEntries += missing.map { (nil, $0) }
-        }
+        var parentEntries: [(contact: Contact?, gender: Gender)] = parents.map { (contact: $0, gender: $0.gender) }
+        parentEntries += missingGenders(for: parents).map { (contact: nil, gender: $0) }
         var parentPoints: [Point] = []
         let blockWidth = step * 2
         for (index, entry) in parentEntries.enumerated() {
@@ -223,7 +256,7 @@ enum FamilyTreeLayout {
                 }
             }
         }
-        connect(parents: parentPoints, children: rowChildren)
+        descend(parents: parentPoints, children: rowChildren)
 
         // Діти під парою
         let kids = focus.children
@@ -248,7 +281,26 @@ enum FamilyTreeLayout {
         }
         var coupleParents = [Point(at: center, dashed: false)]
         if let currentPartnerPoint { coupleParents.append(Point(at: currentPartnerPoint, dashed: false)) }
-        connect(parents: coupleParents, children: kidPoints)
+        descend(parents: coupleParents, children: kidPoints, coupleAlreadyDrawn: true)
+
+        // Інші родичі: тітки, дядьки, кузени, хрещені…
+        let others = focus.relations(.other)
+        var otherEntries: [FamilyRelation?] = others
+        if !hideEmpty { otherEntries.append(nil) }
+        if !otherEntries.isEmpty {
+            let rowY = CGFloat(kidPoints.isEmpty ? 1 : 2) * rowGap
+            _ = addNode("caption-others", .caption("Інші родичі"), at: CGPoint(x: 0, y: rowY - 80))
+            for (index, relation) in otherEntries.enumerated() {
+                let ox = (CGFloat(index) - CGFloat(otherEntries.count - 1) / 2) * step
+                let p = CGPoint(x: ox, y: rowY + 20)
+                if let relation {
+                    _ = addNode(personID(relation.other), .person(relation.other, label: relation.label, anchor: focus), at: p)
+                } else {
+                    let slot = EmptySlot(anchor: focus, role: .other, gender: .unspecified, title: "Інший родич")
+                    _ = addNode(slot.id, .empty(slot), at: p)
+                }
+            }
+        }
 
         // Зсув у додатні координати
         let halfW = nodeSize.width / 2
@@ -257,14 +309,16 @@ enum FamilyTreeLayout {
         let maxX = (layout.nodes.map(\.position.x).max() ?? 0) + halfW + padding
         let minY = (layout.nodes.map(\.position.y).min() ?? 0) - halfH - padding
         let maxY = (layout.nodes.map(\.position.y).max() ?? 0) + halfH + padding
+        func shift(_ p: CGPoint) -> CGPoint { CGPoint(x: p.x - minX, y: p.y - minY) }
         for index in layout.nodes.indices {
-            layout.nodes[index].position.x -= minX
-            layout.nodes[index].position.y -= minY
+            layout.nodes[index].position = shift(layout.nodes[index].position)
         }
         for index in layout.lines.indices {
-            layout.lines[index].points = layout.lines[index].points.map { CGPoint(x: $0.x - minX, y: $0.y - minY) }
+            layout.lines[index].from = shift(layout.lines[index].from)
+            layout.lines[index].to = shift(layout.lines[index].to)
         }
         layout.size = CGSize(width: maxX - minX, height: maxY - minY)
+        layout.focusPoint = shift(center)
         return layout
     }
 }

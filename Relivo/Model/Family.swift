@@ -108,6 +108,7 @@ enum FamilyActions {
         to relative: Contact,
         as role: FamilyRole,
         partnerStatus: PartnerStatus? = nil,
+        customLabel: String? = nil,
         suggestedGender: Gender? = nil,
         in context: ModelContext
     ) {
@@ -116,7 +117,12 @@ enum FamilyActions {
             relative.gender = suggestedGender
         }
         if anchor.relation(to: relative) == nil {
-            anchor.addRelative(relative, role: role, partnerStatus: role == .partner ? (partnerStatus ?? .spouse) : nil, in: context)
+            anchor.addRelative(
+                relative, role: role,
+                partnerStatus: role == .partner ? (partnerStatus ?? .spouse) : nil,
+                customLabel: role == .other ? customLabel : nil,
+                in: context
+            )
         }
         switch role {
         case .child:
@@ -127,7 +133,7 @@ enum FamilyActions {
             for parent in anchor.parents where parent.id != relative.id && parent.relation(to: relative) == nil {
                 parent.addRelative(relative, role: .child, in: context)
             }
-        case .parent, .partner:
+        case .parent, .partner, .other:
             break
         }
         try? context.save()

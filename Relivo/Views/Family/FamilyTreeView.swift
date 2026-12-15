@@ -19,15 +19,12 @@ struct FamilyTreeView: View {
 
     @AppStorage("familyTree.hideEmpty") private var hideEmpty = false
     @State private var focus: Contact
-    @State private var scale: CGFloat = 1
-    @GestureState private var pinch: CGFloat = 1
+    @State private var zoomReset = 0
     @State private var addingSlot: EmptySlot?
     @State private var editingRecord: Contact?
     @State private var openedContact: Contact?
     @State private var removal: RemovalRequest?
     @State private var hapticTick = 0
-
-    private static let zoomRange: ClosedRange<CGFloat> = 0.4...2.0
 
     init(root: Contact) {
         self.root = root
@@ -41,23 +38,31 @@ struct FamilyTreeView: View {
 
     var body: some View {
         let layout = FamilyTreeLayout.build(focus: focus, rootLabel: focusLabel, hideEmpty: hideEmpty)
-        let zoom = min(max(scale * pinch, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
 
-        ScrollView([.horizontal, .vertical]) {
+        ZoomableScrollView(
+            contentSize: layout.size,
+            focusPoint: layout.focusPoint,
+            focusToken: AnyHashable(focus.id),
+            resetToken: zoomReset
+        ) {
             treeCanvas(layout)
-                .scaleEffect(zoom, anchor: .topLeading)
-                .frame(width: layout.size.width * zoom, height: layout.size.height * zoom, alignment: .topLeading)
+                .environment(\.modelContext, context)
         }
-        .defaultScrollAnchor(.center)
-        .scrollIndicators(.hidden)
-        .simultaneousGesture(
-            MagnifyGesture()
-                .updating($pinch) { value, state, _ in state = value.magnification }
-                .onEnded { value in
-                    scale = min(max(scale * value.magnification, Self.zoomRange.lowerBound), Self.zoomRange.upperBound)
-                }
-        )
+        .ignoresSafeArea(edges: .bottom)
         .background(BrandBackground())
+        .safeAreaInset(edge: .top) {
+            if !hasAnyRelatives && !hideEmpty {
+                Label("Торкніться «+», щоб додати родича. Тітки, дядьки, хрещені — внизу, в «Інших родичах».", systemImage: "hand.tap.fill")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .glassEffect(.regular, in: .rect(cornerRadius: 16))
+                    .padding(.horizontal)
+                    .padding(.top, 4)
+                    .transition(.opacity)
+            }
+        }
         .navigationTitle("Родинне дерево")
         .navigationSubtitle(focus.displayName)
         .navigationBarTitleDisplayMode(.inline)
@@ -66,7 +71,7 @@ struct FamilyTreeView: View {
                 Menu("Вигляд", systemImage: "slider.horizontal.3") {
                     Toggle("Ховати порожні гілки", systemImage: "eye.slash", isOn: $hideEmpty.animation(.spring(duration: 0.4)))
                     Button("Звичайний масштаб", systemImage: "arrow.up.left.and.down.right.magnifyingglass") {
-                        withAnimation(.spring(duration: 0.4)) { scale = 1 }
+                        zoomReset += 1
                     }
                     if focus.id != root.id {
                         Button("Повернутися до \(root.displayName)", systemImage: "arrow.uturn.backward") {
@@ -114,12 +119,10 @@ struct FamilyTreeView: View {
         ZStack(alignment: .topLeading) {
             Canvas { ctx, _ in
                 for line in layout.lines {
-                    var path = Path()
-                    path.addLines(line.points)
                     ctx.stroke(
-                        path,
-                        with: .color(Brand.indigo.opacity(line.dashed ? 0.28 : 0.45)),
-                        style: StrokeStyle(lineWidth: 2, lineCap: .round, lineJoin: .round, dash: line.dashed ? [5, 6] : [])
+                        line.path,
+                        with: .color(Self.lineColor.opacity(line.dashed ? 0.45 : 0.8)),
+                        style: StrokeStyle(lineWidth: line.dashed ? 2 : 2.5, lineCap: .round, lineJoin: .round, dash: line.dashed ? [6, 7] : [])
                     )
                 }
             }
@@ -127,7 +130,7 @@ struct FamilyTreeView: View {
 
             ForEach(layout.nodes) { node in
                 nodeView(node)
-                    .frame(width: FamilyTreeLayout.nodeSize.width, height: FamilyTreeLayout.nodeSize.height, alignment: .top)
+                    .frame(width: FamilyTreeLayout.nodeSize.width, height: FamilyTreeLayout.nodeSize.height, alignment: node.isCaption ? .center : .top)
                     .position(node.position)
                     .transition(.scale(scale: 0.6).combined(with: .opacity))
             }
@@ -135,6 +138,8 @@ struct FamilyTreeView: View {
         .frame(width: layout.size.width, height: layout.size.height, alignment: .topLeading)
         .animation(.spring(duration: 0.45), value: layout.nodes.map(\.id))
     }
+
+    private static let lineColor = Color(red: 0.42, green: 0.40, blue: 1.0)
 
     @ViewBuilder
     private func nodeView(_ node: TreeNode) -> some View {
@@ -160,6 +165,12 @@ struct FamilyTreeView: View {
                 TreeEmptyNode(title: slot.title)
             }
             .buttonStyle(.plain)
+        case .caption(let text):
+            Text(text)
+                .font(.footnote.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .textCase(.uppercase)
+                .fixedSize()
         }
     }
 
@@ -186,6 +197,10 @@ struct FamilyTreeView: View {
                 removal = RemovalRequest(person: contact, anchor: anchor)
             }
         }
+    }
+
+    private var hasAnyRelatives: Bool {
+        !focus.familyRelations.isEmpty
     }
 
     private func recenter(on contact: Contact) {
@@ -223,19 +238,24 @@ struct TreePersonNode: View {
                 }
                 .shadow(color: Brand.indigo.opacity(isCenter ? 0.3 : 0.12), radius: isCenter ? 12 : 6, y: 4)
                 .padding(.top, isCenter ? 0 : 6)
-            Text(contact.displayName)
-                .font(.caption.weight(.semibold))
-                .multilineTextAlignment(.center)
-                .lineLimit(2)
-                .minimumScaleFactor(0.85)
-            if !label.isEmpty {
-                Text(label)
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
+            VStack(spacing: 1) {
+                Text(contact.displayName)
+                    .font(.caption.weight(.semibold))
                     .multilineTextAlignment(.center)
                     .lineLimit(2)
-                    .minimumScaleFactor(0.8)
+                    .minimumScaleFactor(0.85)
+                if !label.isEmpty {
+                    Text(label)
+                        .font(.caption2)
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.8)
+                }
             }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 4)
+            .background(.regularMaterial, in: .rect(cornerRadius: 10))
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
@@ -250,7 +270,7 @@ struct TreeEmptyNode: View {
         VStack(spacing: 6) {
             ZStack {
                 Circle()
-                    .fill(.ultraThinMaterial)
+                    .fill(Color(.secondarySystemBackground))
                 Circle()
                     .strokeBorder(Brand.indigo.opacity(0.45), style: StrokeStyle(lineWidth: 2, dash: [5, 5]))
                 Image(systemName: "plus")
@@ -264,6 +284,9 @@ struct TreeEmptyNode: View {
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .lineLimit(2)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background(.regularMaterial, in: .rect(cornerRadius: 10))
         }
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
