@@ -33,14 +33,64 @@ struct AvatarView: View {
     }
 }
 
+/// Маленька позначка демо-запису. Окремий значок, а не текст у імені,
+/// щоб її не можна було сплутати з прізвищем чи назвою.
+struct DemoBadge: View {
+    var compact: Bool = false
+
+    var body: some View {
+        Text("DEMO")
+            .font(.system(size: compact ? 7.5 : 9, weight: .heavy, design: .rounded))
+            .tracking(0.6)
+            .foregroundStyle(.white)
+            .padding(.horizontal, compact ? 4 : 5)
+            .padding(.vertical, compact ? 1.5 : 2)
+            .background(
+                LinearGradient(colors: [.orange, .pink], startPoint: .leading, endPoint: .trailing),
+                in: Capsule()
+            )
+            .fixedSize()
+            .accessibilityLabel("Демо")
+    }
+}
+
+/// Ім'я з позначкою DEMO поруч, якщо запис демонстраційний.
+struct DemoName: View {
+    let name: String
+    let isDemo: Bool
+    var compact: Bool = false
+
+    init(_ name: String, isDemo: Bool, compact: Bool = false) {
+        self.name = name
+        self.isDemo = isDemo
+        self.compact = compact
+    }
+
+    init(contact: Contact, compact: Bool = false) {
+        self.init(contact.plainName, isDemo: contact.isDemo, compact: compact)
+    }
+
+    init(tag: ContactTag, compact: Bool = false) {
+        self.init(tag.name, isDemo: tag.isDemo, compact: compact)
+    }
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 5) {
+            Text(name)
+            if isDemo { DemoBadge(compact: compact) }
+        }
+    }
+}
+
 struct TagChip: View {
     let name: String
     let color: Color
     var selected: Bool = false
     var compact: Bool = false
+    var isDemo: Bool = false
 
     var body: some View {
-        Text(name)
+        DemoName(name, isDemo: isDemo, compact: true)
             .font(compact ? .caption2.weight(.semibold) : .footnote.weight(.semibold))
             .lineLimit(1)
             .padding(.horizontal, compact ? 7 : 10)
@@ -52,7 +102,7 @@ struct TagChip: View {
 
 extension TagChip {
     init(tag: ContactTag, selected: Bool = false, compact: Bool = false) {
-        self.init(name: tag.displayName, color: tag.color, selected: selected, compact: compact)
+        self.init(name: tag.name, color: tag.color, selected: selected, compact: compact, isDemo: tag.isDemo)
     }
 }
 
@@ -179,20 +229,48 @@ struct DayMonthPicker: View {
         Binding { components.month ?? 1 } set: { set(day: components.day ?? 1, month: $0) }
     }
 
+    @State private var isPresented = false
+
+    private var title: String {
+        let formatter = DateFormatter()
+        formatter.locale = .ukrainian
+        formatter.setLocalizedDateFormatFromTemplate("dMMMM")
+        return formatter.string(from: date)
+    }
+
+    /// Виглядає як системний компактний DatePicker (сіра плашка з датою),
+    /// а по натисканню відкриває барабани дня й місяця — без року.
     var body: some View {
         LabeledContent("Дата") {
-            HStack(spacing: 4) {
-                Picker("День", selection: day) {
-                    ForEach(1...daysInMonth, id: \.self) { Text("\($0)").tag($0) }
-                }
-                Picker("Місяць", selection: month) {
-                    ForEach(Array(Self.calendar.monthSymbols.enumerated()), id: \.offset) { index, name in
-                        Text(name).tag(index + 1)
-                    }
-                }
+            Button {
+                isPresented = true
+            } label: {
+                Text(title)
+                    .foregroundStyle(isPresented ? Color.accentColor : Color.primary)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .background(Color(.tertiarySystemFill), in: .rect(cornerRadius: 8))
             }
-            .labelsHidden()
-            .pickerStyle(.menu)
+            .buttonStyle(.plain)
+            .popover(isPresented: $isPresented) {
+                HStack(spacing: 0) {
+                    Picker("День", selection: day) {
+                        ForEach(1...daysInMonth, id: \.self) { Text("\($0)").tag($0) }
+                    }
+                    .frame(width: 70)
+                    Picker("Місяць", selection: month) {
+                        ForEach(Array(Self.calendar.monthSymbols.enumerated()), id: \.offset) { index, name in
+                            Text(name).tag(index + 1)
+                        }
+                    }
+                    .frame(width: 160)
+                }
+                .labelsHidden()
+                .pickerStyle(.wheel)
+                .padding(.horizontal, 12)
+                .presentationCompactAdaptation(.popover)
+                .sensoryFeedback(.selection, trigger: date)
+            }
         }
     }
 

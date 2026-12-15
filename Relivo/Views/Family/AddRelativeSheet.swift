@@ -160,7 +160,7 @@ struct ExistingContactPicker: View {
                 HStack(spacing: 12) {
                     AvatarView(contact: contact, size: 40)
                     VStack(alignment: .leading, spacing: 2) {
-                        Text(contact.displayName).font(.headline)
+                        DemoName(contact: contact).font(.headline)
                         if !contact.isFullContact {
                             Text("Запис у родинному дереві").font(.caption).foregroundStyle(.secondary)
                         }

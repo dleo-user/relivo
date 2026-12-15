@@ -312,13 +312,22 @@ struct ContactEditorView: View {
                 Button {
                     showNewTag = true
                 } label: {
-                    Label("Нова", systemImage: "plus")
-                        .font(.footnote.weight(.semibold))
-                        .padding(.horizontal, 10)
-                        .padding(.vertical, 6)
-                        .background(Color.secondary.opacity(0.12), in: Capsule())
+                    // Не Label: у Form він отримує велику іконку рядка списку.
+                    HStack(spacing: 3) {
+                        Image(systemName: "plus")
+                            .font(.caption2.weight(.bold))
+                        Text("Нова")
+                    }
+                    .font(.footnote.weight(.semibold))
+                    .lineLimit(1)
+                    .foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Color.accentColor.opacity(0.12), in: Capsule())
+                    .fixedSize()
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel("Нова мітка")
             }
             .padding(.vertical, 4)
         }
