@@ -554,6 +554,7 @@ struct ContactEditorView: View {
         }
 
         try? context.save()
+        Haptics.success()
         dismiss()
     }
 

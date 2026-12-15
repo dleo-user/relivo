@@ -55,8 +55,9 @@ struct HomeView: View {
                         ContentUnavailableView {
                             Label("Сьогодні нікому не треба писати 🎉", systemImage: "checkmark.seal.fill")
                                 .symbolRenderingMode(.multicolor)
+                                .symbolEffect(.bounce, options: .nonRepeating, value: items.count)
                         } description: {
-                            Text("Усі на зв'язку. Можна просто відпочити.")
+                            Text(caughtUpText(next: items.first))
                         }
                         .listRowBackground(Color.clear)
                     }
@@ -141,6 +142,12 @@ struct HomeView: View {
 
     private var eventItems: [EventItem] {
         UpcomingEvents.items(from: importantDates, now: now, window: Self.eventsWindow)
+    }
+
+    /// Підказка, коли всі на зв'язку: хто наступний і коли.
+    private func caughtUpText(next: DueItem?) -> String {
+        guard let next else { return "Усі на зв'язку. Можна просто відпочити." }
+        return "Усі на зв'язку. Наступний контакт: \(next.contact.displayName), \(RelativeDay.phrase(next.daysLeft))."
     }
 
     // MARK: - Sections
@@ -240,9 +247,15 @@ struct SummaryHeader: View {
     let today: Int
     let upcoming: Int
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
+        // На найбільших розмірах шрифту плитки стають одна під одною.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
         GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
+            layout {
                 StatTile(value: overdue, title: "Прострочені", symbol: "exclamationmark.circle.fill", tint: .red)
                 StatTile(value: today, title: "Сьогодні", symbol: "sun.max.fill", tint: .orange)
                 StatTile(value: upcoming, title: "Найближчі", symbol: "calendar", tint: Brand.royal)
@@ -262,6 +275,7 @@ struct StatTile: View {
             Image(systemName: symbol)
                 .font(.headline)
                 .foregroundStyle(tint)
+                .symbolEffect(.bounce, value: value)
             Text("\(value)")
                 .font(.system(.title, design: .rounded, weight: .bold))
                 .contentTransition(.numericText(value: Double(value)))
@@ -381,12 +395,13 @@ struct ContactQuickMenu: View {
 
 struct FirstLaunchView: View {
     @Environment(\.modelContext) private var context
+    @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 52
     let onAdd: () -> Void
 
     var body: some View {
         VStack(spacing: 16) {
             Image(systemName: "person.2.wave.2.fill")
-                .font(.system(size: 52))
+                .font(.system(size: iconSize))
                 .foregroundStyle(Brand.gradient)
             Text("Почнімо з ваших людей")
                 .font(.title2.bold())
@@ -412,8 +427,10 @@ struct FirstLaunchView: View {
             VStack(spacing: 4) {
                 Button("Показати демо-контакти") {
                     withAnimation(.spring) { SampleData.populate(in: context) }
+                    Haptics.success()
                 }
                 .font(.subheadline)
+                .buttonStyle(.glass)
                 Text("Прибрати їх можна в Налаштуваннях → «Демо-дані».")
                     .font(.caption)
                     .foregroundStyle(.tertiary)

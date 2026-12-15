@@ -29,6 +29,7 @@ struct RelivoApp: App {
 struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
     var body: some View {
         TabView {
@@ -43,6 +44,7 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
+        .preferredColorScheme(appearance.colorScheme)
         .task {
             SampleData.markLegacyDemo(in: context)
             let scheduler = NotificationScheduler.shared

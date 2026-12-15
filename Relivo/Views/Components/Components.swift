@@ -4,8 +4,11 @@ import UIKit
 struct AvatarView: View {
     let contact: Contact
     var size: CGFloat = 44
+    /// Росте разом з розміром шрифту (Dynamic Type), але не більш ніж у півтора раза.
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
+        let side = size * min(scale, 1.5)
         Group {
             if let data = contact.photoData, let image = UIImage(data: data) {
                 Image(uiImage: image)
@@ -16,12 +19,12 @@ struct AvatarView: View {
                 ZStack {
                     LinearGradient(colors: [pair.0, pair.1], startPoint: .topLeading, endPoint: .bottomTrailing)
                     Text(contact.initials)
-                        .font(.system(size: size * 0.38, weight: .semibold, design: .rounded))
+                        .font(.system(size: side * 0.38, weight: .semibold, design: .rounded))
                         .foregroundStyle(.white)
                 }
             }
         }
-        .frame(width: size, height: size)
+        .frame(width: side, height: side)
         .clipShape(Circle())
         .accessibilityHidden(true)
     }
@@ -37,10 +40,12 @@ struct AvatarView: View {
 /// щоб її не можна було сплутати з прізвищем чи назвою.
 struct DemoBadge: View {
     var compact: Bool = false
+    @ScaledMetric(relativeTo: .caption2) private var regularSize: CGFloat = 9
+    @ScaledMetric(relativeTo: .caption2) private var compactSize: CGFloat = 7.5
 
     var body: some View {
         Text("DEMO")
-            .font(.system(size: compact ? 7.5 : 9, weight: .heavy, design: .rounded))
+            .font(.system(size: compact ? compactSize : regularSize, weight: .heavy, design: .rounded))
             .tracking(0.6)
             .foregroundStyle(.white)
             .padding(.horizontal, compact ? 4 : 5)
@@ -173,12 +178,14 @@ struct SymbolBadge: View {
     let symbol: String
     let tint: Color
     var size: CGFloat = 32
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
     var body: some View {
+        let side = size * min(scale, 1.5)
         Image(systemName: symbol)
-            .font(.system(size: size * 0.45, weight: .semibold))
+            .font(.system(size: side * 0.45, weight: .semibold))
             .foregroundStyle(tint)
-            .frame(width: size, height: size)
+            .frame(width: side, height: side)
             .background(tint.opacity(0.15), in: Circle())
     }
 }

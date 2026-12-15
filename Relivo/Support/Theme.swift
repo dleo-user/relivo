@@ -1,13 +1,32 @@
 import SwiftUI
+import UIKit
 
 enum Brand {
     static let blue = Color(red: 0x00 / 255, green: 0x8E / 255, blue: 0xFE / 255)
-    static let royal = Color(red: 0x09 / 255, green: 0x52 / 255, blue: 0xFC / 255)
-    static let indigo = Color(red: 0x4C / 255, green: 0x1B / 255, blue: 0xF0 / 255)
     static let violet = Color(red: 0x8A / 255, green: 0x10 / 255, blue: 0xFD / 255)
 
+    /// Кольори з логотипа, незмінні в обох темах (для градієнта).
+    private static let royalLogo = Color(red: 0x09 / 255, green: 0x52 / 255, blue: 0xFC / 255)
+    private static let indigoLogo = Color(red: 0x4C / 255, green: 0x1B / 255, blue: 0xF0 / 255)
+
+    /// Для тексту й іконок: у темній темі світліші, щоб читалися на чорному.
+    static let royal = adaptive(light: 0x0952FC, dark: 0x5A8DFF)
+    static let indigo = adaptive(light: 0x4C1BF0, dark: 0x8C73FF)
+
     static var gradient: LinearGradient {
-        LinearGradient(colors: [blue, royal, indigo, violet], startPoint: .topLeading, endPoint: .bottomTrailing)
+        LinearGradient(colors: [blue, royalLogo, indigoLogo, violet], startPoint: .topLeading, endPoint: .bottomTrailing)
+    }
+
+    private static func adaptive(light: UInt32, dark: UInt32) -> Color {
+        Color(uiColor: UIColor { traits in
+            let value = traits.userInterfaceStyle == .dark ? dark : light
+            return UIColor(
+                red: CGFloat((value >> 16) & 0xFF) / 255,
+                green: CGFloat((value >> 8) & 0xFF) / 255,
+                blue: CGFloat(value & 0xFF) / 255,
+                alpha: 1
+            )
+        })
     }
 
     /// Пари кольорів для аватарок без фото.
@@ -23,11 +42,14 @@ enum Brand {
 
 /// М'який фірмовий фон за списками й картками.
 struct BrandBackground: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     var body: some View {
+        let dark = colorScheme == .dark
         ZStack {
             Color(.systemGroupedBackground)
             LinearGradient(
-                colors: [Brand.blue.opacity(0.16), Brand.violet.opacity(0.10), .clear],
+                colors: [Brand.blue.opacity(dark ? 0.22 : 0.16), Brand.violet.opacity(dark ? 0.16 : 0.10), .clear],
                 startPoint: .topLeading,
                 endPoint: .center
             )
@@ -36,13 +58,28 @@ struct BrandBackground: View {
     }
 }
 
-/// Картка вмісту на екрані контакту.
+/// Картка вмісту на екрані контакту. Біля країв екрана трохи зменшується
+/// й притухає під час прокручування (крім режиму «Зменшення руху»).
 struct CardModifier: ViewModifier {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     func body(content: Content) -> some View {
+        let still = reduceMotion
         content
             .padding(16)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(.secondarySystemGroupedBackground), in: .rect(cornerRadius: 24))
+            .overlay {
+                // У темній темі тонкий контур відділяє картку від фону.
+                RoundedRectangle(cornerRadius: 24)
+                    .strokeBorder(.white.opacity(colorScheme == .dark ? 0.07 : 0), lineWidth: 1)
+            }
+            .scrollTransition(.animated(.smooth)) { effect, phase in
+                effect
+                    .opacity(still || phase.isIdentity ? 1 : 0.7)
+                    .scaleEffect(still || phase.isIdentity ? 1 : 0.96)
+            }
     }
 }
 
@@ -65,4 +102,46 @@ extension Color {
 
 extension ContactTag {
     var color: Color { Color(hex: colorHex) ?? Brand.indigo }
+}
+
+/// Тактильний відгук для дій, після яких екран закривається
+/// (`.sensoryFeedback` на такому екрані не встигає спрацювати).
+@MainActor
+enum Haptics {
+    static func success() {
+        UINotificationFeedbackGenerator().notificationOccurred(.success)
+    }
+
+    static func warning() {
+        UINotificationFeedbackGenerator().notificationOccurred(.warning)
+    }
+
+    static func tap() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+    }
+}
+
+/// Тема оформлення: як у системі, завжди світла або завжди темна.
+enum AppAppearance: String, CaseIterable, Identifiable {
+    case system, light, dark
+
+    static let storageKey = "appearance"
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .system: "Як у системі"
+        case .light: "Світла"
+        case .dark: "Темна"
+        }
+    }
+
+    var colorScheme: ColorScheme? {
+        switch self {
+        case .system: nil
+        case .light: .light
+        case .dark: .dark
+        }
+    }
 }

@@ -14,6 +14,7 @@ struct ContactDetailView: View {
     @State private var confirmDelete = false
     @State private var isDeleting = false
     @State private var hapticTick = 0
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         ScrollView {
@@ -120,8 +121,12 @@ struct ContactDetailView: View {
     // MARK: - Quick actions
 
     private var quickActions: some View {
-        GlassEffectContainer(spacing: 10) {
-            HStack(spacing: 10) {
+        // На найбільших розмірах шрифту кнопки стають одна під одною.
+        let layout = typeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(spacing: 10))
+            : AnyLayout(HStackLayout(spacing: 10))
+        return GlassEffectContainer(spacing: 10) {
+            layout {
                 QuickActionButton(title: "Зв'язався", symbol: "checkmark.circle.fill", tint: .green) {
                     withAnimation(.spring(duration: 0.4)) {
                         contact.logInteraction(contact.defaultInteractionKind, in: context)
@@ -330,9 +335,12 @@ struct ContactDetailView: View {
             }
             let items = contact.sortedInteractions
             if items.isEmpty {
-                Text("Тут з'являться ваші розмови. Проведіть по контакту вправо на головному екрані або натисніть «Зв'язався».")
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                HStack(alignment: .top, spacing: 12) {
+                    SymbolBadge(symbol: "bubble.left.and.bubble.right.fill", tint: .secondary)
+                    Text("Тут з'являться ваші розмови. Проведіть по контакту вправо на головному екрані або натисніть «Зв'язався».")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             } else {
                 ForEach(items) { interaction in
                     InteractionRow(interaction: interaction)
@@ -340,6 +348,7 @@ struct ContactDetailView: View {
                             Button("Видалити запис", systemImage: "trash", role: .destructive) {
                                 withAnimation(.spring) { context.delete(interaction) }
                                 try? context.save()
+                                Haptics.tap()
                             }
                         }
                         .transition(.move(edge: .top).combined(with: .opacity))
@@ -368,6 +377,7 @@ struct ContactDetailView: View {
     }
 
     private func deleteContact() {
+        Haptics.warning()
         isDeleting = true
         dismiss()
         let target = contact
@@ -397,17 +407,34 @@ struct CardTitle: View {
     }
 }
 
+/// Підпис і значення в один рядок; на найбільших шрифтах значення переходить під підпис.
+struct LabelValueLayout<Value: View>: View {
+    @Environment(\.dynamicTypeSize) private var typeSize
+    let label: String
+    @ViewBuilder let value: Value
+
+    var body: some View {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
+        layout {
+            Text(label).foregroundStyle(.secondary)
+            if !stacked { Spacer(minLength: 12) }
+            value.multilineTextAlignment(stacked ? .leading : .trailing)
+        }
+        .font(.subheadline)
+    }
+}
+
 struct InfoRow: View {
     let label: String
     let value: String
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(.secondary)
-            Spacer(minLength: 12)
-            Text(value).multilineTextAlignment(.trailing)
+        LabelValueLayout(label: label) {
+            Text(value)
         }
-        .font(.subheadline)
     }
 }
 
@@ -418,9 +445,7 @@ struct LinkRow: View {
     let url: URL?
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text(label).foregroundStyle(.secondary)
-            Spacer(minLength: 12)
+        LabelValueLayout(label: label) {
             if let url {
                 Button(value) { openURL(url) }
                     .foregroundStyle(Brand.royal)
@@ -428,7 +453,6 @@ struct LinkRow: View {
                 Text(value)
             }
         }
-        .font(.subheadline)
     }
 }
 
@@ -437,11 +461,17 @@ struct QuickActionButton: View {
     let symbol: String
     let tint: Color
     let action: () -> Void
+    @State private var tapCount = 0
 
     var body: some View {
-        Button(action: action) {
+        Button {
+            tapCount += 1
+            action()
+        } label: {
             VStack(spacing: 6) {
-                Image(systemName: symbol).font(.title3)
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .symbolEffect(.bounce, value: tapCount)
                 Text(title)
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)

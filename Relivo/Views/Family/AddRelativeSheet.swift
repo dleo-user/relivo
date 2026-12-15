@@ -128,6 +128,7 @@ struct AddRelativeSheet: View {
             suggestedGender: slot.gender,
             in: context
         )
+        Haptics.success()
         dismiss()
     }
 }

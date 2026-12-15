@@ -69,12 +69,14 @@ struct BirthdaySheet: View {
             contact.importantDates.append(b)
         }
         try? context.save()
+        Haptics.success()
         dismiss()
     }
 
     private func remove() {
         if let b = contact.birthday { context.delete(b) }
         try? context.save()
+        Haptics.warning()
         dismiss()
     }
 }

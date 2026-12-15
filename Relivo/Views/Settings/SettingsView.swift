@@ -15,6 +15,7 @@ struct SettingsView: View {
     @AppStorage(NotifyPrefs.dueKey) private var due = true
     @AppStorage(NotifyPrefs.datesKey) private var dates = true
     @AppStorage(NotifyPrefs.daysBeforeKey) private var daysBefore = 1
+    @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
 
 
     @Query(filter: #Predicate<Contact> { $0.isDemo == true }) private var demoContacts: [Contact]
@@ -66,6 +67,20 @@ struct SettingsView: View {
     var body: some View {
         NavigationStack {
             Form {
+                Section {
+                    Picker("Тема", selection: $appearance) {
+                        ForEach(AppAppearance.allCases) { option in
+                            Text(option.title).tag(option)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .listRowBackground(Color.clear)
+                    .listRowInsets(EdgeInsets())
+                    .sensoryFeedback(.selection, trigger: appearance)
+                } header: {
+                    Text("Оформлення")
+                }
+
                 Section {
                     Toggle("Сповіщення", isOn: $enabled.animation())
                     if enabled {
@@ -138,6 +153,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Налаштування")
+            .preferredColorScheme(appearance.colorScheme)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
