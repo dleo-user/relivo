@@ -74,7 +74,8 @@ enum Gender: String, CaseIterable, Identifiable, Sendable {
 
 /// Ким `relative` доводиться `person`.
 enum FamilyRole: String, CaseIterable, Identifiable, Sendable {
-    case parent, child, sibling, partner
+    /// `other` — будь-який інший родич зі своєю назвою («Тітка», «Хрещений»).
+    case parent, child, sibling, partner, other
 
     var id: String { rawValue }
 
@@ -84,6 +85,7 @@ enum FamilyRole: String, CaseIterable, Identifiable, Sendable {
         case .child: .parent
         case .sibling: .sibling
         case .partner: .partner
+        case .other: .other
         }
     }
 
@@ -97,6 +99,8 @@ enum FamilyRole: String, CaseIterable, Identifiable, Sendable {
             switch gender { case .male: "Брат"; case .female: "Сестра"; case .unspecified: "Брат / сестра" }
         case .partner:
             (partnerStatus ?? .spouse).label(for: gender)
+        case .other:
+            switch gender { case .female: "Родичка"; case .male, .unspecified: "Родич" }
         }
     }
 }

@@ -10,6 +10,12 @@ struct AddRelativeSheet: View {
     let slot: EmptySlot
 
     @State private var partnerStatus: PartnerStatus = .spouse
+    @State private var customLabel = ""
+
+    private static let labelSuggestions = [
+        "Тітка", "Дядько", "Двоюрідна сестра", "Двоюрідний брат", "Племінниця", "Племінник",
+        "Хрещена", "Хрещений", "Теща", "Тесть", "Свекруха", "Свекор", "Невістка", "Зять",
+    ]
     @State private var path: [Step] = []
     @State private var importedDraft = ContactDraft()
 
@@ -38,6 +44,26 @@ struct AddRelativeSheet: View {
                                 Text(status.label(for: .unspecified)).tag(status)
                             }
                         }
+                    }
+                }
+                if slot.role == .other {
+                    Section {
+                        TextField("Ким доводиться (наприклад, тітка)", text: $customLabel)
+                        FlowLayout(spacing: 6) {
+                            ForEach(Self.labelSuggestions, id: \.self) { suggestion in
+                                Button {
+                                    customLabel = suggestion
+                                } label: {
+                                    TagChip(name: suggestion, color: Brand.indigo, selected: customLabel == suggestion)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .padding(.vertical, 4)
+                    } header: {
+                        Text("Хто це")
+                    } footer: {
+                        Text("Підпис можна написати будь-який або вибрати готовий.")
                     }
                 }
                 Section {
@@ -83,6 +109,11 @@ struct AddRelativeSheet: View {
         }
     }
 
+    private var resolvedLabel: String {
+        let trimmed = customLabel.trimmingCharacters(in: .whitespaces)
+        return trimmed.isEmpty ? "Родич" : trimmed.capitalizedFirst
+    }
+
     private var excludedIDs: Set<UUID> {
         Set([slot.anchor.id] + slot.anchor.familyRelations.map(\.other.id))
     }
@@ -93,6 +124,7 @@ struct AddRelativeSheet: View {
             to: relative,
             as: slot.role,
             partnerStatus: slot.role == .partner ? partnerStatus : nil,
+            customLabel: slot.role == .other ? resolvedLabel : nil,
             suggestedGender: slot.gender,
             in: context
         )

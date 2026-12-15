@@ -97,19 +97,20 @@ extension RelivoSchemaV1.Contact {
     var familyRelations: [FamilyRelation] {
         let direct = familyLinks.compactMap { link -> FamilyRelation? in
             guard let other = link.relative else { return nil }
-            return FamilyRelation(id: link.id, role: link.role, partnerStatus: link.partnerStatus, other: other)
+            return FamilyRelation(id: link.id, role: link.role, partnerStatus: link.partnerStatus, customLabel: link.customLabel, other: other)
         }
         let inverse = familyBacklinks.compactMap { link -> FamilyRelation? in
             guard let other = link.person else { return nil }
-            return FamilyRelation(id: link.id, role: link.role.inverse, partnerStatus: link.partnerStatus, other: other)
+            return FamilyRelation(id: link.id, role: link.role.inverse, partnerStatus: link.partnerStatus, customLabel: nil, other: other)
         }
         return direct + inverse
     }
 
     /// Додає родича: `relative` стає `role` для цієї людини.
     @discardableResult
-    func addRelative(_ relative: Contact, role: FamilyRole, partnerStatus: PartnerStatus? = nil, in context: ModelContext) -> FamilyLink {
-        let link = FamilyLink(roleRaw: role.rawValue, partnerStatusRaw: partnerStatus?.rawValue)
+    func addRelative(_ relative: Contact, role: FamilyRole, partnerStatus: PartnerStatus? = nil, customLabel: String? = nil, in context: ModelContext) -> FamilyLink {
+        let raw = role == .other ? FamilyLink.otherPrefix + (customLabel ?? "") : role.rawValue
+        let link = FamilyLink(roleRaw: raw, partnerStatusRaw: partnerStatus?.rawValue)
         context.insert(link)
         link.person = self
         link.relative = relative
@@ -121,9 +122,14 @@ struct FamilyRelation: Identifiable {
     let id: UUID
     let role: FamilyRole
     let partnerStatus: PartnerStatus?
+    /// Власна назва для `other` («Тітка»), лише з боку того, хто її задав.
+    let customLabel: String?
     let other: Contact
 
-    var label: String { role.label(for: other.gender, partnerStatus: partnerStatus) }
+    var label: String {
+        if role == .other, let customLabel, !customLabel.isEmpty { return customLabel }
+        return role.label(for: other.gender, partnerStatus: partnerStatus)
+    }
 }
 
 // MARK: - Interaction
@@ -138,9 +144,21 @@ extension RelivoSchemaV1.Interaction {
 // MARK: - FamilyLink
 
 extension RelivoSchemaV1.FamilyLink {
+    /// Інший родич зберігається як `other:Тітка`, тож схему даних міняти не треба.
+    static let otherPrefix = "other:"
+
     var role: FamilyRole {
-        get { FamilyRole(rawValue: roleRaw) ?? .sibling }
+        get {
+            if roleRaw.hasPrefix(Self.otherPrefix) { return .other }
+            return FamilyRole(rawValue: roleRaw) ?? .sibling
+        }
         set { roleRaw = newValue.rawValue }
+    }
+
+    var customLabel: String? {
+        guard roleRaw.hasPrefix(Self.otherPrefix) else { return nil }
+        let label = String(roleRaw.dropFirst(Self.otherPrefix.count)).trimmingCharacters(in: .whitespaces)
+        return label.isEmpty ? nil : label
     }
 
     var partnerStatus: PartnerStatus? {
