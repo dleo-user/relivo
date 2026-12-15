@@ -5,6 +5,7 @@
 ## Збірка
 
 Проєкт описано у `project.yml` ([XcodeGen](https://github.com/yonaskolb/XcodeGen)); `.xcodeproj` генерується, у репозиторії його немає.
+Репозиторій публічний, бо для публічних репозиторіїв macOS-раннери GitHub Actions безкоштовні й без ліміту.
 GitHub Actions (`.github/workflows/build-ipa.yml`) на macOS-раннері збирає **непідписаний** `Relivo.ipa`:
 
 - для кожного пушу: артефакт `Relivo-ipa-N` на сторінці запуску в Actions;
