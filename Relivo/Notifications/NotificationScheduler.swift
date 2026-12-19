@@ -169,6 +169,7 @@ final class NotificationScheduler {
                 try? await Task.sleep(for: delay)
             }
             guard !Task.isCancelled else { return }
+            WidgetSync.update(context: container.mainContext)
             await refresh(context: container.mainContext)
         }
     }

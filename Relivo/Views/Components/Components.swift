@@ -31,8 +31,12 @@ struct AvatarView: View {
 
     /// Стабільний колір за ім'ям (String.hashValue змінюється між запусками).
     static func colors(for name: String) -> (Color, Color) {
+        Brand.avatarPairs[colorIndex(for: name)]
+    }
+
+    static func colorIndex(for name: String) -> Int {
         let sum = name.unicodeScalars.reduce(0) { $0 &+ Int($1.value) }
-        return Brand.avatarPairs[sum % Brand.avatarPairs.count]
+        return sum % Brand.avatarPairs.count
     }
 }
 

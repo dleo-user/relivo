@@ -7,7 +7,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "0.8.0"
+    MARKETING_VERSION: "0.9.0"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "6.0"
 targets:
@@ -16,6 +16,9 @@ targets:
     platform: iOS
     sources:
       - Relivo
+      - Shared
+    dependencies:
+      - target: RelivoWidget
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dleo.relivo
@@ -31,8 +34,37 @@ targets:
         CODE_SIGNING_ALLOWED: NO
         CODE_SIGNING_REQUIRED: NO
         CODE_SIGN_IDENTITY: ""
+        CODE_SIGN_ENTITLEMENTS: Relivo/Relivo.entitlements
+        SWIFT_EMIT_LOC_STRINGS: YES
     info:
       path: Relivo/Info.plist
       properties:
         CFBundleDevelopmentRegion: uk
-        CFBundleLocalizations: [uk]
+        CFBundleLocalizations: [uk, en]
+  RelivoWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - RelivoWidget
+      - Shared
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dleo.relivo.widget
+        PRODUCT_NAME: RelivoWidget
+        TARGETED_DEVICE_FAMILY: "1"
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: Relivo
+        SKIP_INSTALL: YES
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""
+        CODE_SIGN_ENTITLEMENTS: RelivoWidget/RelivoWidget.entitlements
+        SWIFT_EMIT_LOC_STRINGS: YES
+    info:
+      path: RelivoWidget/Info.plist
+      properties:
+        CFBundleDevelopmentRegion: uk
+        CFBundleLocalizations: [uk, en]
+        CFBundleDisplayName: Relivo
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
