@@ -209,7 +209,7 @@ struct TagEditorView: View {
         target.name = name.trimmingCharacters(in: .whitespaces)
         target.colorHex = colorHex
         switch frequency {
-        case .none: target.defaultFrequencyDays = nil
+        case .none, .off: target.defaultFrequencyDays = nil
         case .preset(let days): target.defaultFrequencyDays = days
         case .custom: target.defaultFrequencyDays = customDays
         }
