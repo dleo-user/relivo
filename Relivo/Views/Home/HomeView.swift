@@ -90,9 +90,22 @@ struct HomeView: View {
         let events = eventItems
 
         NavigationStack {
+            ScrollViewReader { proxy in
             List {
                 Section {
-                    SummaryHeader(overdue: overdue.count, today: today.count, upcoming: upcoming.count)
+                    SummaryHeader(overdue: overdue.count, today: today.count, upcoming: upcoming.count) { filter in
+                        // Плитка гортає до свого розділу (якщо в ньому хтось є).
+                        let target: [DueItem] = switch filter {
+                        case .overdue: overdue
+                        case .today: today
+                        case .upcoming: upcoming
+                        }
+                        guard let first = target.first else { return }
+                        Haptics.tap()
+                        withAnimation(.smooth(duration: 0.45)) {
+                            proxy.scrollTo(first.id, anchor: .top)
+                        }
+                    }
                         .listRowInsets(EdgeInsets(top: 4, leading: 0, bottom: 4, trailing: 0))
                         .listRowBackground(Color.clear)
                 }
@@ -134,6 +147,7 @@ struct HomeView: View {
             .scrollContentBackground(.hidden)
             .background(BrandBackground())
             .animation(.spring(duration: 0.4), value: items.map(\.id))
+            }
             .onScrollGeometryChange(for: Bool.self) { geometry in
                 geometry.contentOffset.y + geometry.contentInsets.top > 40
             } action: { _, collapsed in
@@ -154,9 +168,6 @@ struct HomeView: View {
             .navigationDestination(for: Contact.self) { contact in
                 ContactDetailView(contact: contact)
                     .navigationTransition(.zoom(sourceID: contact.id, in: zoom))
-            }
-            .navigationDestination(for: DueFilter.self) { filter in
-                DueListView(filter: filter)
             }
             .navigationDestination(for: FamilyTreeRoute.self) { route in
                 FamilyTreeView(root: route.contact)
@@ -292,6 +303,7 @@ struct SummaryHeader: View {
     let overdue: Int
     let today: Int
     let upcoming: Int
+    var onTap: (DueFilter) -> Void = { _ in }
 
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -302,30 +314,30 @@ struct SummaryHeader: View {
             : AnyLayout(HStackLayout(spacing: 10))
         GlassEffectContainer(spacing: 10) {
             layout {
-                StatTile(value: overdue, filter: .overdue)
-                StatTile(value: today, filter: .today)
-                StatTile(value: upcoming, filter: .upcoming)
+                StatTile(value: overdue, filter: .overdue, onTap: onTap)
+                StatTile(value: today, filter: .today, onTap: onTap)
+                StatTile(value: upcoming, filter: .upcoming, onTap: onTap)
             }
         }
     }
 }
 
-/// Плитка з кількістю; натискання відкриває список цих людей.
+/// Плитка з кількістю; натискання гортає до цього розділу.
 struct StatTile: View {
     let value: Int
     let filter: DueFilter
+    var onTap: (DueFilter) -> Void = { _ in }
 
     private var title: String { filter.title }
     private var symbol: String { filter.symbol }
     private var tint: Color { filter.tint }
 
     var body: some View {
-        NavigationLink(value: filter) {
-            content
-        }
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(tint.opacity(0.10)).interactive(), in: .rect(cornerRadius: 22))
-        .accessibilityHint(Text("Показати список"))
+        content
+            .glassEffect(.regular.tint(tint.opacity(0.10)), in: .rect(cornerRadius: 22))
+            .onTapGesture { onTap(filter) }
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint(Text("Показати список"))
     }
 
     private var content: some View {
@@ -348,67 +360,6 @@ struct StatTile: View {
         .padding(14)
         .contentShape(.rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
-    }
-}
-
-/// Список людей з однієї плитки: прострочені, сьогодні або найближчі.
-struct DueListView: View {
-    @Environment(\.modelContext) private var context
-    @Query(filter: #Predicate<Contact> { $0.isFullContact == true }) private var contacts: [Contact]
-    let filter: DueFilter
-    @State private var hapticTick = 0
-
-    var body: some View {
-        let items = DueFilter.dueItems(contacts, now: .now).filter(filter.contains)
-        List {
-            if items.isEmpty {
-                ContentUnavailableView {
-                    Label(emptyTitle, systemImage: "checkmark.seal.fill")
-                        .symbolRenderingMode(.multicolor)
-                } description: {
-                    Text(emptyText)
-                }
-                .listRowBackground(Color.clear)
-            }
-            ForEach(items) { item in
-                NavigationLink(value: item.contact) {
-                    DueRow(item: item)
-                }
-                .swipeActions(edge: .leading, allowsFullSwipe: true) {
-                    Button {
-                        withAnimation(.spring(duration: 0.4)) {
-                            item.contact.logInteraction(item.contact.defaultInteractionKind, in: context)
-                        }
-                        try? context.save()
-                        hapticTick += 1
-                    } label: {
-                        Label("Зв'язався", systemImage: "checkmark.circle.fill")
-                    }
-                    .tint(.green)
-                }
-            }
-        }
-        .scrollContentBackground(.hidden)
-        .background(BrandBackground())
-        .animation(.spring(duration: 0.4), value: items.map(\.id))
-        .navigationTitle(filter.title)
-        .sensoryFeedback(.success, trigger: hapticTick)
-    }
-
-    private var emptyTitle: String {
-        switch filter {
-        case .overdue: String(localized: "Немає прострочених")
-        case .today: String(localized: "На сьогодні нікого")
-        case .upcoming: String(localized: "Найближчий тиждень вільний")
-        }
-    }
-
-    private var emptyText: String {
-        switch filter {
-        case .overdue: String(localized: "Ви з усіма на зв'язку вчасно.")
-        case .today: String(localized: "Сьогодні нікому не треба писати.")
-        case .upcoming: String(localized: "У найближчі 7 днів нікому не треба писати.")
-        }
     }
 }
 
@@ -513,7 +464,6 @@ struct ContactQuickMenu: View {
 }
 
 struct FirstLaunchView: View {
-    @Environment(\.modelContext) private var context
     @ScaledMetric(relativeTo: .largeTitle) private var iconSize: CGFloat = 52
     let onAdd: () -> Void
 
@@ -543,17 +493,6 @@ struct FirstLaunchView: View {
                 .padding(.vertical, 6)
             }
             .buttonStyle(.glassProminent)
-            VStack(spacing: 4) {
-                Button("Показати демо-контакти") {
-                    withAnimation(.spring) { SampleData.populate(in: context) }
-                    Haptics.success()
-                }
-                .font(.subheadline)
-                .buttonStyle(.glass)
-                Text("Прибрати їх можна в Налаштуваннях → «Демо-дані».")
-                    .font(.caption)
-                    .foregroundStyle(.tertiary)
-            }
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
