@@ -81,14 +81,16 @@ enum SharedStore {
     static func write(_ snapshot: WidgetSnapshot) -> Bool {
         guard let data = encode(snapshot) else { return false }
         let file = writeFile(data)
-        let keychain = writeKeychain(data)
-        lastWrite = WriteStatus(file: file, keychain: keychain)
+        let status = writeKeychain(data)
+        let keychain = status == errSecSuccess
+        lastWrite = WriteStatus(file: file, keychain: keychain, keychainStatus: status)
         return file || keychain
     }
 
     struct WriteStatus: Sendable {
         var file: Bool
         var keychain: Bool
+        var keychainStatus: OSStatus = 0
     }
 
     /// Результат останнього запису (для перевірки в Налаштуваннях).
@@ -118,26 +120,48 @@ enum SharedStore {
         ]
     }
 
+    /// Код останнього читання Keychain (0 — успіх), щоб віджет міг показати причину.
+    nonisolated(unsafe) static var lastReadStatus: OSStatus?
+
     private static func readKeychain() -> WidgetSnapshot? {
         guard var query = keychainQuery() else { return nil }
         query[kSecReturnData as String] = true
         query[kSecMatchLimit as String] = kSecMatchLimitOne
         var result: CFTypeRef?
-        guard SecItemCopyMatching(query as CFDictionary, &result) == errSecSuccess, let data = result as? Data else { return nil }
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        lastReadStatus = status
+        guard status == errSecSuccess, let data = result as? Data else { return nil }
         return decode(data)
     }
 
-    private static func writeKeychain(_ data: Data) -> Bool {
-        guard let query = keychainQuery() else { return false }
+    private static func writeKeychain(_ data: Data) -> OSStatus {
+        guard let query = keychainQuery() else { return errSecParam }
         let update: [String: Any] = [kSecValueData as String: data]
         let status = SecItemUpdate(query as CFDictionary, update as CFDictionary)
-        if status == errSecSuccess { return true }
-        guard status == errSecItemNotFound else { return false }
+        guard status == errSecItemNotFound else { return status }
         var add = query
         add[kSecValueData as String] = data
         // Віджет читає й тоді, коли телефон заблоковано (після першого розблокування).
         add[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
-        return SecItemAdd(add as CFDictionary, nil) == errSecSuccess
+        return SecItemAdd(add as CFDictionary, nil)
+    }
+
+    /// Група Keychain, яку система дає за замовчуванням (перша з прав підпису).
+    static var defaultKeychainGroup: String {
+        let probe: [String: Any] = [
+            kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: keychainService,
+            kSecAttrAccount as String: "probe",
+        ]
+        SecItemDelete(probe as CFDictionary)
+        var add = probe
+        add[kSecValueData as String] = Data()
+        add[kSecReturnAttributes as String] = true
+        var result: CFTypeRef?
+        let status = SecItemAdd(add as CFDictionary, &result)
+        SecItemDelete(probe as CFDictionary)
+        guard status == errSecSuccess, let attributes = result as? [String: Any] else { return "error \(status)" }
+        return attributes[kSecAttrAccessGroup as String] as? String ?? "?"
     }
 
     // MARK: Допоміжне
@@ -177,8 +201,9 @@ enum SharedStore {
             "keychain: \(keychainGroup ?? "-") \(keychainGroups.joined(separator: ", "))",
         ]
         if let lastWrite {
-            lines.append("last write: file \(lastWrite.file ? "ok" : "no"), keychain \(lastWrite.keychain ? "ok" : "no")")
+            lines.append("last write: file \(lastWrite.file ? "ok" : "no"), keychain \(lastWrite.keychain ? "ok" : "no (\(lastWrite.keychainStatus))")")
         }
+        lines.append("default keychain: \(defaultKeychainGroup)")
         return lines.joined(separator: "\n")
     }
 }
