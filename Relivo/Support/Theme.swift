@@ -9,9 +9,10 @@ enum Brand {
     private static let royalLogo = Color(red: 0x09 / 255, green: 0x52 / 255, blue: 0xFC / 255)
     private static let indigoLogo = Color(red: 0x4C / 255, green: 0x1B / 255, blue: 0xF0 / 255)
 
-    /// Для тексту й іконок: у темній темі світліші, щоб читалися на чорному.
+    /// Для тексту й іконок: у темній темі трохи світліший, щоб читався на чорному.
     static let royal = adaptive(light: 0x0952FC, dark: 0x5A8DFF)
-    static let indigo = adaptive(light: 0x4C1BF0, dark: 0x8C73FF)
+    /// Фірмовий індиго однаковий в обох темах, як і колір кнопок (AccentColor).
+    static let indigo = indigoLogo
 
     static var gradient: LinearGradient {
         LinearGradient(colors: [blue, royalLogo, indigoLogo, violet], startPoint: .topLeading, endPoint: .bottomTrailing)
@@ -142,6 +143,28 @@ enum AppAppearance: String, CaseIterable, Identifiable {
         case .system: nil
         case .light: .light
         case .dark: .dark
+        }
+    }
+
+    var interfaceStyle: UIUserInterfaceStyle {
+        switch self {
+        case .system: .unspecified
+        case .light: .light
+        case .dark: .dark
+        }
+    }
+
+    /// Застосовує тему до вікон застосунку. Через вікно, а не `.preferredColorScheme`:
+    /// інакше відкритий аркуш (Налаштування) не повертався до системної теми, доки його не закриєш.
+    @MainActor
+    func apply() {
+        for scene in UIApplication.shared.connectedScenes {
+            guard let windowScene = scene as? UIWindowScene else { continue }
+            for window in windowScene.windows {
+                UIView.transition(with: window, duration: 0.25, options: .transitionCrossDissolve) {
+                    window.overrideUserInterfaceStyle = interfaceStyle
+                }
+            }
         }
     }
 }

@@ -5,7 +5,10 @@ import UIKit
 
 /// Вибір частоти у формі.
 enum FrequencyChoice: Hashable {
+    /// Не задано: частота береться з міток.
     case none
+    /// Вимкнено саме для цієї людини.
+    case off
     case preset(Int)
     case custom
 }
@@ -28,6 +31,12 @@ struct DateDraft: Identifiable {
     }
 }
 
+struct MessengerDraft: Identifiable, Equatable {
+    var messenger: Messenger
+    var handle = ""
+    var id: Messenger { messenger }
+}
+
 struct FieldDraft: Identifiable {
     var id = UUID()
     var label = ""
@@ -42,7 +51,10 @@ struct ContactDraft {
     var photoData: Data?
     var phone = ""
     var email = ""
-    var telegram = ""
+    /// Месенджери в порядку додавання.
+    var messengers: [MessengerDraft] = []
+    /// Головний месенджер; `nil` — перший у списку.
+    var primaryMessenger: Messenger?
     var notes = ""
     var gender: Gender = .unspecified
     var frequency: FrequencyChoice = .none
@@ -58,6 +70,18 @@ struct ContactDraft {
     var lastContactKind: InteractionKind = .meeting
     var notificationsEnabled = true
 
+    /// Telegram як окреме поле (для імпорту з адресної книги й родичів).
+    var telegram: String {
+        get { messengers.first { $0.messenger == .telegram }?.handle ?? "" }
+        set {
+            if let index = messengers.firstIndex(where: { $0.messenger == .telegram }) {
+                messengers[index].handle = newValue
+            } else if !newValue.isEmpty {
+                messengers.append(MessengerDraft(messenger: .telegram, handle: newValue))
+            }
+        }
+    }
+
     var isEmpty: Bool {
         [firstName, lastName, nickname].allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
     }
@@ -71,11 +95,16 @@ struct ContactDraft {
         photoData = contact.photoData
         phone = contact.phone
         email = contact.email
-        telegram = contact.telegram
+        messengers = Messenger.ordered(raw: contact.messengerOrderRaw) {
+            !contact.handle(for: $0).trimmingCharacters(in: .whitespaces).isEmpty
+        }.map { MessengerDraft(messenger: $0, handle: contact.handle(for: $0)) }
+        primaryMessenger = Messenger(rawValue: contact.primaryMessengerRaw)
         notes = contact.notes
         gender = contact.gender
         notificationsEnabled = contact.notificationsEnabled
-        if let days = contact.frequencyDays {
+        if contact.frequencyDays == 0 {
+            frequency = .off
+        } else if let days = contact.frequencyDays {
             if FrequencyPreset(rawValue: days) != nil {
                 frequency = .preset(days)
             } else {
@@ -139,6 +168,7 @@ struct ContactEditorView: View {
                 frequencySection
                 tagsSection
                 contactsSection
+                messengersSection
                 datesSection
                 fieldsSection
                 notesSection
@@ -266,11 +296,14 @@ struct ContactEditorView: View {
     private var frequencySection: some View {
         Section {
             Picker("Як часто спілкуватися", selection: $draft.frequency.animation()) {
-                Text("Не задано").tag(FrequencyChoice.none)
+                Text(inheritedFrequencyHint == nil ? "Не задано" : "Як у мітці").tag(FrequencyChoice.none)
                 ForEach(FrequencyPreset.allCases) { preset in
                     Text(preset.title).tag(FrequencyChoice.preset(preset.rawValue))
                 }
                 Text("Своя кількість днів").tag(FrequencyChoice.custom)
+                if inheritedFrequencyHint != nil {
+                    Text("Не нагадувати").tag(FrequencyChoice.off)
+                }
             }
             if draft.frequency == .custom {
                 Stepper("Кожні \(Plural.days(draft.customDays))", value: $draft.customDays, in: 1...365)
@@ -343,9 +376,66 @@ struct ContactEditorView: View {
                 .textContentType(.emailAddress)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
-            TextField("Telegram (@нік)", text: $draft.telegram)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
+        }
+    }
+
+    /// Головний: обраний вручну, інакше перший доданий.
+    private var effectivePrimary: Messenger? {
+        let filled = draft.messengers.map(\.messenger)
+        if let p = draft.primaryMessenger, filled.contains(p) { return p }
+        return filled.first
+    }
+
+    private var messengersSection: some View {
+        Section {
+            ForEach($draft.messengers) { $item in
+                let isPrimary = effectivePrimary == item.messenger
+                HStack(spacing: 12) {
+                    MessengerLogo(messenger: item.messenger, size: 28)
+                    TextField(item.messenger.placeholder, text: $item.handle)
+                        .keyboardType(item.messenger == .telegram ? .default : .phonePad)
+                        .textInputAutocapitalization(.never)
+                        .autocorrectionDisabled()
+                    if draft.messengers.count > 1 {
+                        Button {
+                            withAnimation(.snappy) { draft.primaryMessenger = item.messenger }
+                        } label: {
+                            Image(systemName: isPrimary ? "star.fill" : "star")
+                                .foregroundStyle(isPrimary ? Color.yellow : Color.secondary)
+                                .contentTransition(.symbolEffect(.replace))
+                        }
+                        .buttonStyle(.plain)
+                        .sensoryFeedback(.selection, trigger: isPrimary)
+                        .accessibilityLabel(isPrimary ? "Головний месенджер" : "Зробити головним")
+                    }
+                }
+            }
+            .onDelete { draft.messengers.remove(atOffsets: $0) }
+            let missing = Messenger.allCases.filter { m in !draft.messengers.contains { $0.messenger == m } }
+            if !missing.isEmpty {
+                Menu {
+                    ForEach(missing) { messenger in
+                        Button {
+                            withAnimation {
+                                let prefill = messenger == .telegram ? "" : draft.phone.trimmingCharacters(in: .whitespaces)
+                                draft.messengers.append(MessengerDraft(messenger: messenger, handle: prefill))
+                            }
+                        } label: {
+                            Label { Text(messenger.title) } icon: { MessengerLogo.menuImage(messenger) }
+                        }
+                    }
+                } label: {
+                    Label("Додати месенджер", systemImage: "plus.circle.fill")
+                }
+            }
+        } header: {
+            Text("Месенджери")
+        } footer: {
+            if draft.messengers.count > 1 {
+                Text("Зірочка позначає головний месенджер: кнопка «Написати» відкриває його. Утримуйте «Написати» на картці, щоб обрати інший.")
+            } else {
+                Text("Кнопка «Написати» на картці відкриває головний месенджер. Головним стає перший доданий.")
+            }
         }
     }
 
@@ -365,31 +455,11 @@ struct ContactEditorView: View {
                     if item.kind == .custom {
                         TextField("Назва події", text: $item.title)
                     }
-                    DatePicker(item.isRange ? "Від" : "Дата", selection: $item.date, displayedComponents: .date)
-                    Toggle("Кілька днів", isOn: Binding {
-                        item.isRange
-                    } set: { isOn in
-                        withAnimation {
-                            if isOn && $item.endDate.wrappedValue <= $item.date.wrappedValue {
-                                $item.endDate.wrappedValue = Calendar.current.date(byAdding: .day, value: 1, to: $item.date.wrappedValue) ?? $item.date.wrappedValue
-                            }
-                            $item.isRange.wrappedValue = isOn
-                        }
-                    })
-                    if item.isRange {
-                        DatePicker("До", selection: $item.endDate, in: item.date..., displayedComponents: .date)
-                    }
-                    Toggle("Щороку", isOn: $item.repeatsYearly)
+                    ImportantDateFields(draft: $item)
                 }
             }
             .onDelete { draft.otherDates.remove(atOffsets: $0) }
-            .onChange(of: draft.otherDates.map(\.date)) {
-                // Кінець проміжку не може бути раніше за початок.
-                for index in draft.otherDates.indices where draft.otherDates[index].endDate < draft.otherDates[index].date {
-                    draft.otherDates[index].endDate = draft.otherDates[index].date
-                }
-            }
-            Button("Додати подію", systemImage: "plus.circle.fill") {
+            Button("Додати важливу дату", systemImage: "plus.circle.fill") {
                 withAnimation { draft.otherDates.append(DateDraft()) }
             }
         }
@@ -474,12 +544,23 @@ struct ContactEditorView: View {
         target.photoData = draft.photoData
         target.phone = draft.phone.trimmingCharacters(in: .whitespaces)
         target.email = draft.email.trimmingCharacters(in: .whitespaces)
-        target.telegram = draft.telegram.trimmingCharacters(in: .whitespaces)
+        for messenger in Messenger.allCases {
+            let value = draft.messengers.first { $0.messenger == messenger }?.handle.trimmingCharacters(in: .whitespaces) ?? ""
+            target.setHandle(value, for: messenger)
+        }
+        let filled = draft.messengers.filter { !$0.handle.trimmingCharacters(in: .whitespaces).isEmpty }.map(\.messenger)
+        target.messengerOrderRaw = filled.map(\.rawValue).joined(separator: ",")
+        if let primary = draft.primaryMessenger, filled.contains(primary) {
+            target.primaryMessengerRaw = primary.rawValue
+        } else {
+            target.primaryMessengerRaw = ""
+        }
         target.notes = draft.notes.trimmingCharacters(in: .whitespacesAndNewlines)
         target.gender = draft.gender
         target.notificationsEnabled = draft.notificationsEnabled
         switch draft.frequency {
         case .none: target.frequencyDays = nil
+        case .off: target.frequencyDays = 0
         case .preset(let days): target.frequencyDays = days
         case .custom: target.frequencyDays = draft.customDays
         }
@@ -509,7 +590,6 @@ struct ContactEditorView: View {
             context.delete(date)
         }
         for item in draft.otherDates {
-            let c = calendar.dateComponents([.year, .month, .day], from: item.date)
             let model: ImportantDate
             if let existing = target.importantDates.first(where: { $0.id == item.id }) {
                 model = existing
@@ -519,13 +599,7 @@ struct ContactEditorView: View {
                 context.insert(model)
                 target.importantDates.append(model)
             }
-            model.kind = item.kind
-            model.title = item.kind == .custom ? item.title.trimmingCharacters(in: .whitespaces) : ""
-            model.day = c.day ?? 1
-            model.month = c.month ?? 1
-            model.year = c.year
-            model.repeatsYearly = item.repeatsYearly
-            model.durationDays = item.durationDays
+            item.apply(to: model, calendar: calendar)
         }
 
         // Додаткові поля

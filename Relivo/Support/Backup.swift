@@ -42,6 +42,11 @@ enum Backup {
         var phone: String
         var email: String
         var telegram: String
+        /// Необов'язкові: у копіях до 0.8.0 їх немає.
+        var whatsapp: String?
+        var viber: String?
+        var messengerOrder: String?
+        var primaryMessenger: String?
         var notes: String
         var gender: String
         var isFullContact: Bool
@@ -145,7 +150,9 @@ enum Backup {
             contacts: contacts.map { c in
                 ContactDTO(
                     id: c.id, firstName: c.firstName, lastName: c.lastName, nickname: c.nickname,
-                    photo: c.photoData, phone: c.phone, email: c.email, telegram: c.telegram, notes: c.notes,
+                    photo: c.photoData, phone: c.phone, email: c.email, telegram: c.telegram,
+                    whatsapp: c.whatsapp, viber: c.viber, messengerOrder: c.messengerOrderRaw,
+                    primaryMessenger: c.primaryMessengerRaw, notes: c.notes,
                     gender: c.genderRaw, isFullContact: c.isFullContact, frequencyDays: c.frequencyDays,
                     snoozedUntil: c.snoozedUntil, notificationsEnabled: c.notificationsEnabled,
                     createdAt: c.createdAt, isDemo: c.isDemo,
@@ -273,6 +280,10 @@ enum Backup {
                 contact.phone = dto.phone
                 contact.email = dto.email
                 contact.telegram = dto.telegram
+                contact.whatsapp = dto.whatsapp ?? ""
+                contact.viber = dto.viber ?? ""
+                contact.messengerOrderRaw = dto.messengerOrder ?? ""
+                contact.primaryMessengerRaw = dto.primaryMessenger ?? ""
                 contact.notes = dto.notes
                 contact.genderRaw = dto.gender
                 contact.frequencyDays = dto.frequencyDays

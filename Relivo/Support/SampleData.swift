@@ -65,6 +65,8 @@ enum SampleData {
             andriy.addRelative(olya, role: .partner, partnerStatus: .spouse, in: context)
             andriy.phone = "+380 00 000 00 00"
             andriy.telegram = "@demo_andriy"
+            andriy.viber = "+380 00 000 00 00"
+            andriy.messengerOrderRaw = "telegram,viber"
 
             // Простий запис у родинному дереві: мама Андрія з днем народження.
             let mother = Contact(firstName: "Галина", lastName: "Коваленко", isFullContact: false)

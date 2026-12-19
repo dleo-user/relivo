@@ -52,8 +52,11 @@ extension Contact {
     }
 
     /// Власна частота або найчастіша з частот міток.
+    /// `frequencyDays == 0` — нагадування для цієї людини вимкнено, навіть якщо мітка має частоту.
     var effectiveFrequencyDays: Int? {
-        if let frequencyDays, frequencyDays > 0 { return frequencyDays }
+        if let frequencyDays {
+            return frequencyDays > 0 ? frequencyDays : nil
+        }
         return tags.compactMap(\.defaultFrequencyDays).filter { $0 > 0 }.min()
     }
 
