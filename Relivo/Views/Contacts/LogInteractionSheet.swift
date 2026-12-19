@@ -62,7 +62,7 @@ struct LogInteractionSheet: View {
 
                 Section {
                     DatePicker("Коли", selection: $date, in: ...Date.now, displayedComponents: [.date, .hourAndMinute])
-                    TextField(isCallSummary ? "Підсумок: про що домовилися, що важливо" : "Про що говорили?", text: $note, axis: .vertical)
+                    TextField(isCallSummary ? L("Підсумок: про що домовилися, що важливо") : L("Про що говорили?"), text: $note, axis: .vertical)
                         .lineLimit(3...8)
                 }
 

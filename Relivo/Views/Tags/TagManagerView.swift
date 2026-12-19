@@ -113,7 +113,7 @@ struct TagEditorView: View {
             Section {
                 HStack {
                     Spacer()
-                    TagChip(name: name.isEmpty ? "Мітка" : name, color: Color(hex: colorHex) ?? Brand.indigo, selected: true)
+                    TagChip(name: name.isEmpty ? L("Мітка") : name, color: Color(hex: colorHex) ?? Brand.indigo, selected: true)
                         .scaleEffect(1.3)
                         .animation(.snappy, value: colorHex)
                     Spacer()

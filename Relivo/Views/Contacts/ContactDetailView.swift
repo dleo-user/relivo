@@ -112,9 +112,9 @@ struct ContactDetailView: View {
 
     private static func statusText(_ days: Int) -> String {
         switch days {
-        case ..<0: "Прострочено на \(RelativeDay.span(-days))"
-        case 0: "Варто зв'язатися сьогодні"
-        default: "Наступний зв'язок \(RelativeDay.phrase(days))"
+        case ..<0: L("Прострочено на %@", RelativeDay.span(-days))
+        case 0: L("Варто зв'язатися сьогодні")
+        default: L("Наступний зв'язок %@", RelativeDay.phrase(days))
         }
     }
 
@@ -224,7 +224,7 @@ struct ContactDetailView: View {
 
     private var frequencyText: String {
         let text = FrequencyPreset.describe(days: contact.effectiveFrequencyDays)
-        if let tag = contact.frequencySourceTag { return "\(text) (мітка «\(tag.displayName)»)" }
+        if let tag = contact.frequencySourceTag { return L("%@ (мітка «%@»)", text, tag.displayName) }
         return text
     }
 
@@ -282,7 +282,7 @@ struct ContactDetailView: View {
     }
 
     private var lastContactText: String {
-        guard let last = contact.lastInteraction else { return "ще не записано" }
+        guard let last = contact.lastInteraction else { return L("ще не записано") }
         let days = RelativeDay.daysBetween(last.date, .now)
         return "\(RelativeDay.phrase(-days).capitalizedFirst), \(last.kind.title.lowercased())"
     }
@@ -408,12 +408,12 @@ struct ContactDetailView: View {
         var parts: [String] = []
         if let next = date.nextOccurrence() {
             if date.isOngoing(start: next) {
-                parts.append("\(date.dateText(from: next)), триває зараз")
+                parts.append(L("%@, триває зараз", date.dateText(from: next)))
             } else {
                 parts.append("\(date.dateText(from: next)), \(RelativeDay.phrase(RelativeDay.daysBetween(.now, next)))")
             }
             if date.kind == .birthday, let age = date.turningAge(on: next) {
-                parts.append("виповнюється \(Plural.years(age))")
+                parts.append(L("виповнюється %@", Plural.years(age)))
             }
         } else if let year = date.year,
                   let past = ImportantDate.makeDate(year: year, month: date.month, day: date.day, calendar: .current) {
@@ -579,7 +579,7 @@ struct CardTitle: View {
     }
 
     var body: some View {
-        Label(title, systemImage: symbol)
+        Label(L(title), systemImage: symbol)
             .font(.headline)
             .foregroundStyle(.primary)
     }
@@ -597,7 +597,7 @@ struct LabelValueLayout<Value: View>: View {
             ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
             : AnyLayout(HStackLayout(alignment: .firstTextBaseline))
         layout {
-            Text(label).foregroundStyle(.secondary)
+            Text(L(label)).foregroundStyle(.secondary)
             if !stacked { Spacer(minLength: 12) }
             value.multilineTextAlignment(stacked ? .leading : .trailing)
         }
@@ -679,7 +679,7 @@ struct QuickActionButton: View {
                 Image(systemName: symbol)
                     .font(.title3)
                     .symbolEffect(.bounce, value: tapCount)
-                Text(title)
+                Text(L(title))
                     .font(.caption.weight(.semibold))
                     .lineLimit(1)
                     .minimumScaleFactor(0.7)

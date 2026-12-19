@@ -88,12 +88,12 @@ enum NotificationPlanner {
                 guard !todayNames.isEmpty || !tomorrowNames.isEmpty else { continue }
 
                 var lines: [String] = []
-                if !todayNames.isEmpty { lines.append("Сьогодні: \(Self.names(todayNames)).") }
-                if !tomorrowNames.isEmpty { lines.append("Завтра: \(Self.names(tomorrowNames)).") }
+                if !todayNames.isEmpty { lines.append(L("Сьогодні: %@.", Self.names(todayNames))) }
+                if !tomorrowNames.isEmpty { lines.append(L("Завтра: %@.", Self.names(tomorrowNames))) }
                 result.append(PlannedNotification(
                     id: "due-\(stamp(day))",
                     fire: fire,
-                    title: todayNames.isEmpty ? "Завтра варто зв'язатися" : "Час написати 💬",
+                    title: todayNames.isEmpty ? L("Завтра варто зв'язатися") : L("Час написати 💬"),
                     body: lines.joined(separator: " ")
                 ))
             }
@@ -109,11 +109,11 @@ enum NotificationPlanner {
                           let fire = fireDate(on: day), fire > now else { continue }
 
                     var lines: [String] = []
-                    if event.relationLabel != nil { lines.append("Родина: \(event.contact.displayName).") }
-                    let when = daysBefore == 0 ? "Сьогодні" : RelativeDay.phrase(daysBefore).capitalizedFirst
+                    if event.relationLabel != nil { lines.append(L("Родина: %@.", event.contact.displayName)) }
+                    let when = daysBefore == 0 ? L("Сьогодні") : RelativeDay.phrase(daysBefore).capitalizedFirst
                     var whenLine = "\(when), \(event.date.dateText(from: event.on, calendar: calendar))"
                     if event.date.kind == .birthday, let age = event.date.turningAge(on: event.on) {
-                        whenLine += ", виповнюється \(Plural.years(age))"
+                        whenLine += ", " + L("виповнюється %@", Plural.years(age))
                     }
                     lines.append(whenLine + ".")
 
@@ -134,7 +134,7 @@ enum NotificationPlanner {
     /// «Андрій, Оля, Ігор і ще 2»
     static func names(_ list: [String]) -> String {
         guard list.count > 3 else { return list.joined(separator: ", ") }
-        return list.prefix(3).joined(separator: ", ") + " і ще \(list.count - 3)"
+        return list.prefix(3).joined(separator: ", ") + " " + L("і ще %lld", list.count - 3)
     }
 }
 
@@ -214,7 +214,7 @@ final class NotificationScheduler {
     func sendTest() async {
         let content = UNMutableNotificationContent()
         content.title = "Relivo"
-        content.body = "Сповіщення працюють. Так виглядатиме нагадування 👋"
+        content.body = L("Сповіщення працюють. Так виглядатиме нагадування 👋")
         content.sound = .default
         let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 3, repeats: false)
         let request = UNNotificationRequest(identifier: "test-\(UUID().uuidString)", content: content, trigger: trigger)

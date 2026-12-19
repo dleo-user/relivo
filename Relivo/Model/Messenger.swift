@@ -18,8 +18,8 @@ enum Messenger: String, CaseIterable, Identifiable, Sendable {
     /// Підказка в полі введення.
     var placeholder: String {
         switch self {
-        case .telegram: "@нік або номер"
-        case .whatsapp, .viber: "Номер телефону"
+        case .telegram: L("@нік або номер")
+        case .whatsapp, .viber: L("Номер телефону")
         }
     }
 

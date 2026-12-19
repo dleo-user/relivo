@@ -13,8 +13,8 @@ struct AddRelativeSheet: View {
     @State private var customLabel = ""
 
     private static let labelSuggestions = [
-        "Тітка", "Дядько", "Двоюрідна сестра", "Двоюрідний брат", "Племінниця", "Племінник",
-        "Хрещена", "Хрещений", "Теща", "Тесть", "Свекруха", "Свекор", "Невістка", "Зять",
+        L("Тітка"), L("Дядько"), L("Двоюрідна сестра"), L("Двоюрідний брат"), L("Племінниця"), L("Племінник"),
+        L("Хрещена"), L("Хрещений"), L("Теща"), L("Тесть"), L("Свекруха"), L("Свекор"), L("Невістка"), L("Зять"),
     ]
     @State private var path: [Step] = []
     @State private var importedDraft = ContactDraft()
@@ -111,7 +111,7 @@ struct AddRelativeSheet: View {
 
     private var resolvedLabel: String {
         let trimmed = customLabel.trimmingCharacters(in: .whitespaces)
-        return trimmed.isEmpty ? "Родич" : trimmed.capitalizedFirst
+        return trimmed.isEmpty ? L("Родич") : trimmed.capitalizedFirst
     }
 
     private var excludedIDs: Set<UUID> {

@@ -21,10 +21,10 @@ enum SampleData {
         let now = Date()
         func daysAgo(_ n: Int) -> Date { calendar.date(byAdding: .day, value: -n, to: now) ?? now }
 
-        let close = ContactTag(name: "Близькі друзі", colorHex: "#FF2D55", defaultFrequencyDays: 7, sortOrder: 100)
-        let family = ContactTag(name: "Родина", colorHex: "#FF9500", defaultFrequencyDays: 14, sortOrder: 101)
-        let work = ContactTag(name: "Робота", colorHex: "#008EFE", defaultFrequencyDays: 30, sortOrder: 102)
-        let uni = ContactTag(name: "Університет", colorHex: "#8A10FD", defaultFrequencyDays: 90, sortOrder: 103)
+        let close = ContactTag(name: L("Близькі друзі"), colorHex: "#FF2D55", defaultFrequencyDays: 7, sortOrder: 100)
+        let family = ContactTag(name: L("Родина"), colorHex: "#FF9500", defaultFrequencyDays: 14, sortOrder: 101)
+        let work = ContactTag(name: L("Робота"), colorHex: "#008EFE", defaultFrequencyDays: 30, sortOrder: 102)
+        let uni = ContactTag(name: L("Університет"), colorHex: "#8A10FD", defaultFrequencyDays: 90, sortOrder: 103)
         for tag in [close, family, work, uni] {
             tag.isDemo = true
             context.insert(tag)
@@ -41,11 +41,11 @@ enum SampleData {
         }
 
         let seeds = [
-            Seed(first: "Андрій", last: "Коваленко", gender: .male, tags: [close], lastContactDaysAgo: 10, kind: .meeting, note: "Кава на Подолі, розповідав про новий проєкт"),
+            Seed(first: "Андрій", last: "Коваленко", gender: .male, tags: [close], lastContactDaysAgo: 10, kind: .meeting, note: L("Кава на Подолі, розповідав про новий проєкт")),
             Seed(first: "Оля", last: "Коваленко", gender: .female, tags: [close], lastContactDaysAgo: 7, kind: .message, note: ""),
-            Seed(first: "Тетяна", last: "Руденко", gender: .female, tags: [family], lastContactDaysAgo: 12, kind: .call, note: "Питала про свята"),
+            Seed(first: "Тетяна", last: "Руденко", gender: .female, tags: [family], lastContactDaysAgo: 12, kind: .call, note: L("Питала про свята")),
             Seed(first: "Ігор", last: "Шевчук", gender: .male, tags: [work], lastContactDaysAgo: 26, kind: .call, note: ""),
-            Seed(first: "Дарина", last: "Мельник", gender: .female, tags: [uni, close], lastContactDaysAgo: 3, kind: .meeting, note: "Ходили на концерт"),
+            Seed(first: "Дарина", last: "Мельник", gender: .female, tags: [uni, close], lastContactDaysAgo: 3, kind: .meeting, note: L("Ходили на концерт")),
             Seed(first: "Максим", last: "Бондар", gender: .male, tags: [uni], lastContactDaysAgo: 120, kind: .message, note: ""),
         ]
 
@@ -91,7 +91,7 @@ enum SampleData {
             // Подія на кілька днів: показує проміжок дат.
             let start = calendar.date(byAdding: .day, value: 20, to: now) ?? now
             let s = calendar.dateComponents([.year, .month, .day], from: start)
-            let trip = ImportantDate(kindRaw: ImportantDateKind.custom.rawValue, title: "Поїздка в Карпати", day: s.day ?? 1, month: s.month ?? 1, year: s.year, repeatsYearly: false)
+            let trip = ImportantDate(kindRaw: ImportantDateKind.custom.rawValue, title: L("Поїздка в Карпати"), day: s.day ?? 1, month: s.month ?? 1, year: s.year, repeatsYearly: false)
             trip.durationDays = 4
             context.insert(trip)
             daryna.importantDates.append(trip)

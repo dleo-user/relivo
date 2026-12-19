@@ -16,7 +16,7 @@ struct ImportantDateSheet: View {
     @FocusState private var titleFocused: Bool
 
     /// Готові назви для своєї події, щоб не набирати вручну.
-    private static let suggestions = ["Весілля", "Знайомство", "День ангела", "Випускний", "Новосілля", "Річниця стосунків"]
+    private static let suggestions = [L("Весілля"), L("Знайомство"), L("День ангела"), L("Випускний"), L("Новосілля"), L("Річниця стосунків")]
 
     init(contact: Contact, existing: ImportantDate? = nil) {
         self.contact = contact

@@ -135,8 +135,8 @@ struct SettingsView: View {
                     Text("Демо-дані")
                 } footer: {
                     Text(hasDemo
-                         ? "Вигадані люди й мітки з позначкою DEMO. Вимкніть, щоб прибрати їх разом з усім, що до них додано."
-                         : "Вигадані люди й мітки, щоб подивитися, як працює Relivo. Ваші контакти не змінюються.")
+                         ? L("Вигадані люди й мітки з позначкою DEMO. Вимкніть, щоб прибрати їх разом з усім, що до них додано.")
+                         : L("Вигадані люди й мітки, щоб подивитися, як працює Relivo. Ваші контакти не змінюються."))
                 }
 
                 Section {
@@ -226,7 +226,7 @@ struct SettingsView: View {
         do {
             exportItem = ExportItem(url: try Backup.exportToTemporaryFile(from: context, appVersion: appVersion))
         } catch {
-            backupMessage = BackupMessage(title: "Не вдалося створити копію", text: error.localizedDescription)
+            backupMessage = BackupMessage(title: L("Не вдалося створити копію"), text: error.localizedDescription)
         }
     }
 
@@ -236,16 +236,16 @@ struct SettingsView: View {
             do {
                 pendingImport = try Backup.read(from: url)
             } catch {
-                backupMessage = BackupMessage(title: "Не вдалося відкрити файл", text: error.localizedDescription)
+                backupMessage = BackupMessage(title: L("Не вдалося відкрити файл"), text: error.localizedDescription)
             }
         case .failure(let error):
-            backupMessage = BackupMessage(title: "Не вдалося відкрити файл", text: error.localizedDescription)
+            backupMessage = BackupMessage(title: L("Не вдалося відкрити файл"), text: error.localizedDescription)
         }
     }
 
     private func importPrompt(for file: Backup.File) -> String {
         let date = file.exportedAt.formatted(date: .long, time: .shortened)
-        return "Копія від \(date): \(Backup.summary(of: file).text).\n\n«Об'єднати» додасть записи, яких ще немає на телефоні. «Замінити все» спершу видалить усі поточні дані Relivo."
+        return L("Копія від %@: %@.", date, Backup.summary(of: file).text) + "\n\n" + L("«Об'єднати» додасть записи, яких ще немає на телефоні. «Замінити все» спершу видалить усі поточні дані Relivo.")
     }
 
     private func runImport(_ file: Backup.File, mode: Backup.Mode) {
@@ -255,14 +255,14 @@ struct SettingsView: View {
             backupTick += 1
             reschedule()
             backupMessage = BackupMessage(
-                title: mode == .replace ? "Дані відновлено" : "Копію об'єднано",
+                title: mode == .replace ? L("Дані відновлено") : L("Копію об'єднано"),
                 text: added.contacts + added.interactions + added.tags + added.dates + added.familyLinks == 0
-                    ? "Усе з цього файлу вже є на телефоні."
-                    : "Додано \(added.text)."
+                    ? L("Усе з цього файлу вже є на телефоні.")
+                    : L("Додано %@.", added.text)
             )
         } catch {
             context.rollback()
-            backupMessage = BackupMessage(title: "Не вдалося відновити", text: error.localizedDescription)
+            backupMessage = BackupMessage(title: L("Не вдалося відновити"), text: error.localizedDescription)
         }
     }
 

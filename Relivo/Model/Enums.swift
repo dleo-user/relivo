@@ -7,10 +7,10 @@ enum InteractionKind: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .call: "Дзвінок"
-        case .message: "Повідомлення"
-        case .meeting: "Зустріч"
-        case .other: "Інше"
+        case .call: L("Дзвінок")
+        case .message: L("Повідомлення")
+        case .meeting: L("Зустріч")
+        case .other: L("Інше")
         }
     }
 
@@ -44,17 +44,17 @@ enum FrequencyPreset: Int, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .weekly: "Щотижня"
-        case .biweekly: "Раз на 2 тижні"
-        case .monthly: "Щомісяця"
-        case .quarterly: "Раз на квартал"
+        case .weekly: L("Щотижня")
+        case .biweekly: L("Раз на 2 тижні")
+        case .monthly: L("Щомісяця")
+        case .quarterly: L("Раз на квартал")
         }
     }
 
     static func describe(days: Int?) -> String {
-        guard let days, days > 0 else { return "Без нагадувань" }
+        guard let days, days > 0 else { return L("Без нагадувань") }
         if let preset = FrequencyPreset(rawValue: days) { return preset.title }
-        return "Кожні \(Plural.days(days))"
+        return L("Кожні %@", Plural.days(days))
     }
 }
 
@@ -65,9 +65,9 @@ enum Gender: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .male: "Чоловіча"
-        case .female: "Жіноча"
-        case .unspecified: "Не вказано"
+        case .male: L("Чоловіча")
+        case .female: L("Жіноча")
+        case .unspecified: L("Не вказано")
         }
     }
 }
@@ -92,15 +92,15 @@ enum FamilyRole: String, CaseIterable, Identifiable, Sendable {
     func label(for gender: Gender, partnerStatus: PartnerStatus?) -> String {
         switch self {
         case .parent:
-            switch gender { case .male: "Тато"; case .female: "Мама"; case .unspecified: "Батько / мати" }
+            switch gender { case .male: L("Тато"); case .female: L("Мама"); case .unspecified: L("Батько / мати") }
         case .child:
-            switch gender { case .male: "Син"; case .female: "Донька"; case .unspecified: "Дитина" }
+            switch gender { case .male: L("Син"); case .female: L("Донька"); case .unspecified: L("Дитина") }
         case .sibling:
-            switch gender { case .male: "Брат"; case .female: "Сестра"; case .unspecified: "Брат / сестра" }
+            switch gender { case .male: L("Брат"); case .female: L("Сестра"); case .unspecified: L("Брат / сестра") }
         case .partner:
             (partnerStatus ?? .spouse).label(for: gender)
         case .other:
-            switch gender { case .female: "Родичка"; case .male, .unspecified: "Родич" }
+            switch gender { case .female: L("Родичка"); case .male, .unspecified: L("Родич") }
         }
     }
 }
@@ -113,18 +113,18 @@ enum PartnerStatus: String, CaseIterable, Identifiable, Sendable {
 
     func label(for gender: Gender) -> String {
         switch (self, gender) {
-        case (.spouse, .male): "Чоловік"
-        case (.spouse, .female): "Дружина"
-        case (.spouse, .unspecified): "Чоловік / дружина"
-        case (.dating, .male): "Хлопець"
-        case (.dating, .female): "Дівчина"
-        case (.dating, .unspecified): "Партнер"
-        case (.engaged, .male): "Наречений"
-        case (.engaged, .female): "Наречена"
-        case (.engaged, .unspecified): "Наречений / наречена"
-        case (.ex, .male): "Колишній"
-        case (.ex, .female): "Колишня"
-        case (.ex, .unspecified): "Колишній партнер"
+        case (.spouse, .male): L("Чоловік")
+        case (.spouse, .female): L("Дружина")
+        case (.spouse, .unspecified): L("Чоловік / дружина")
+        case (.dating, .male): L("Хлопець")
+        case (.dating, .female): L("Дівчина")
+        case (.dating, .unspecified): L("Партнер")
+        case (.engaged, .male): L("Наречений")
+        case (.engaged, .female): L("Наречена")
+        case (.engaged, .unspecified): L("Наречений / наречена")
+        case (.ex, .male): L("Колишній")
+        case (.ex, .female): L("Колишня")
+        case (.ex, .unspecified): L("Колишній партнер")
         }
     }
 }
@@ -136,10 +136,10 @@ enum ImportantDateKind: String, CaseIterable, Identifiable, Sendable {
 
     var title: String {
         switch self {
-        case .birthday: "День народження"
-        case .anniversary: "Річниця"
-        case .nameDay: "Іменини"
-        case .custom: "Інша подія"
+        case .birthday: L("День народження")
+        case .anniversary: L("Річниця")
+        case .nameDay: L("Іменини")
+        case .custom: L("Інша подія")
         }
     }
 

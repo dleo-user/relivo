@@ -21,7 +21,7 @@ extension Contact {
             .filter { !$0.isEmpty }
             .joined(separator: " ")
         if !full.isEmpty { return full }
-        return nickname.isEmpty ? "Без імені" : nickname
+        return nickname.isEmpty ? L("Без імені") : nickname
     }
 
     var initials: String {
@@ -185,7 +185,7 @@ extension ImportantDate {
     }
 
     var displayTitle: String {
-        if kind == .custom { return title.isEmpty ? "Подія" : title }
+        if kind == .custom { return title.isEmpty ? L("Подія") : title }
         if !title.isEmpty { return "\(kind.title): \(title)" }
         return kind.title
     }

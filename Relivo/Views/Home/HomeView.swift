@@ -192,8 +192,8 @@ struct HomeView: View {
 
     /// Підказка, коли всі на зв'язку: хто наступний і коли.
     private func caughtUpText(next: DueItem?) -> String {
-        guard let next else { return "Усі на зв'язку. Можна просто відпочити." }
-        return "Усі на зв'язку. Наступний контакт: \(next.contact.displayName), \(RelativeDay.phrase(next.daysLeft))."
+        guard let next else { return L("Усі на зв'язку. Можна просто відпочити.") }
+        return L("Усі на зв'язку. Наступний контакт: %@, %@.", next.contact.displayName, RelativeDay.phrase(next.daysLeft))
     }
 
     // MARK: - Sections
@@ -276,7 +276,7 @@ struct SectionHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: symbol).foregroundStyle(tint)
-            Text(title)
+            Text(L(title))
             Spacer()
             Text("\(count)")
                 .contentTransition(.numericText(value: Double(count)))
@@ -417,9 +417,9 @@ struct DueRow: View {
 
     private var statusText: String {
         switch item.daysLeft {
-        case ..<0: "Прострочено на \(RelativeDay.span(-item.daysLeft))"
-        case 0: "Варто зв'язатися сьогодні"
-        default: "Зв'язатися \(RelativeDay.phrase(item.daysLeft))"
+        case ..<0: L("Прострочено на %@", RelativeDay.span(-item.daysLeft))
+        case 0: L("Варто зв'язатися сьогодні")
+        default: L("Зв'язатися %@", RelativeDay.phrase(item.daysLeft))
         }
     }
 
@@ -432,7 +432,7 @@ struct DueRow: View {
     }
 
     private var lastText: String {
-        guard let last = item.contact.lastInteraction else { return "Ще не записано жодної розмови" }
+        guard let last = item.contact.lastInteraction else { return L("Ще не записано жодної розмови") }
         let days = RelativeDay.daysBetween(last.date, .now)
         return "\(last.kind.title) · \(RelativeDay.phrase(-days))"
     }
@@ -466,7 +466,7 @@ struct EventRow: View {
         var parts = [item.ownerTitle, item.whenText]
         if item.relationLabel != nil { parts.insert(item.contact.displayName, at: 1) }
         if item.date.kind == .birthday, let age = item.date.turningAge(on: item.on) {
-            parts.append("виповнюється \(Plural.years(age))")
+            parts.append(L("виповнюється %@", Plural.years(age)))
         }
         return parts.joined(separator: " · ")
     }

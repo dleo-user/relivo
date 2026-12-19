@@ -113,7 +113,7 @@ extension ContactDraft {
                 item.kind = isAnniversary ? .anniversary : .custom
                 if !isAnniversary {
                     let title = labeled.label.map { CNLabeledValue<NSString>.localizedString(forLabel: $0) } ?? ""
-                    item.title = title.isEmpty ? "Подія" : title
+                    item.title = title.isEmpty ? L("Подія") : title
                 }
                 item.date = calendar.date(from: DateComponents(year: year ?? 2000, month: month, day: day)) ?? .now
                 item.yearKnown = year != nil
@@ -123,12 +123,12 @@ extension ContactDraft {
         }
 
         if has(CNContactPostalAddressesKey), let address = cn.postalAddresses.first, !address.value.city.isEmpty {
-            fields.append(FieldDraft(label: "Місто", value: address.value.city))
+            fields.append(FieldDraft(label: L("Місто"), value: address.value.city))
         }
         if !organization.isEmpty {
             var work = organization
             if has(CNContactJobTitleKey), !cn.jobTitle.isEmpty { work += ", \(cn.jobTitle)" }
-            fields.append(FieldDraft(label: "Робота", value: work))
+            fields.append(FieldDraft(label: L("Робота"), value: work))
         }
     }
 

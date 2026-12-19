@@ -105,8 +105,8 @@ enum Backup {
         var familyLinks = 0
 
         var text: String {
-            var parts = ["людей: \(contacts)", "записів історії: \(interactions)", "міток: \(tags)", "дат: \(dates)"]
-            if familyLinks > 0 { parts.append("родинних зв'язків: \(familyLinks)") }
+            var parts = [L("людей: %lld", contacts), L("записів історії: %lld", interactions), L("міток: %lld", tags), L("дат: %lld", dates)]
+            if familyLinks > 0 { parts.append(L("родинних зв'язків: %lld", familyLinks)) }
             return parts.joined(separator: ", ")
         }
     }
@@ -124,8 +124,8 @@ enum Backup {
 
         var errorDescription: String? {
             switch self {
-            case .notRelivo: "Це не файл резервної копії Relivo."
-            case .newerVersion(let v): "Файл створено новішою версією Relivo (формат \(v)). Оновіть застосунок і спробуйте ще раз."
+            case .notRelivo: L("Це не файл резервної копії Relivo.")
+            case .newerVersion(let v): L("Файл створено новішою версією Relivo (формат %lld). Оновіть застосунок і спробуйте ще раз.", v)
             }
         }
     }

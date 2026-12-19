@@ -218,7 +218,7 @@ struct DayMonthPicker: View {
 
     private static var calendar: Calendar {
         var calendar = Calendar(identifier: .gregorian)
-        calendar.locale = .ukrainian
+        calendar.locale = .app
         return calendar
     }
 
@@ -244,7 +244,7 @@ struct DayMonthPicker: View {
 
     private var title: String {
         let formatter = DateFormatter()
-        formatter.locale = .ukrainian
+        formatter.locale = .app
         formatter.setLocalizedDateFormatFromTemplate("dMMMM")
         return formatter.string(from: date)
     }

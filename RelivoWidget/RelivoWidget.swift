@@ -355,12 +355,15 @@ extension WidgetSnapshot {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: .now)
         func day(_ n: Int) -> Date { calendar.date(byAdding: .day, value: n, to: today) ?? today }
+        func person(_ name: String, due: Int, color: Int) -> Person {
+            Person(id: UUID(), name: name, initials: String(name.prefix(1)), dueDate: day(due), colorIndex: color)
+        }
         return WidgetSnapshot(
             generatedAt: .now,
             people: [
-                Person(id: UUID(), name: String(localized: "Андрій"), initials: "А", dueDate: day(-2), colorIndex: 0),
-                Person(id: UUID(), name: String(localized: "Оля"), initials: "О", dueDate: day(0), colorIndex: 2),
-                Person(id: UUID(), name: String(localized: "Марко"), initials: "М", dueDate: day(3), colorIndex: 4),
+                person(String(localized: "Андрій"), due: -2, color: 0),
+                person(String(localized: "Оля"), due: 0, color: 2),
+                person(String(localized: "Марко"), due: 3, color: 4),
             ],
             events: [
                 Event(id: UUID(), title: String(localized: "День народження"), person: String(localized: "Оля"), date: day(5), symbol: "birthday.cake.fill"),
