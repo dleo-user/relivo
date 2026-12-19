@@ -11,6 +11,8 @@ struct ContactDetailView: View {
     @State private var showEditor = false
     @State private var showLog = false
     @State private var showBirthday = false
+    @State private var dateRoute: DateRoute?
+    @State private var showCustomFrequency = false
     @State private var confirmDelete = false
     @State private var isDeleting = false
     @State private var hapticTick = 0
@@ -60,6 +62,12 @@ struct ContactDetailView: View {
         }
         .sheet(isPresented: $showBirthday) {
             BirthdaySheet(contact: contact)
+        }
+        .sheet(item: $dateRoute) { route in
+            ImportantDateSheet(contact: contact, existing: route.date)
+        }
+        .sheet(isPresented: $showCustomFrequency) {
+            CustomFrequencySheet(contact: contact)
         }
         .confirmationDialog("Видалити \(contact.displayName)?", isPresented: $confirmDelete, titleVisibility: .visible) {
             Button("Видалити", role: .destructive) { deleteContact() }
@@ -140,8 +148,57 @@ struct ContactDetailView: View {
                 if let url = PhoneLinks.call(contact.phone) {
                     QuickActionButton(title: "Дзвінок", symbol: "phone.fill", tint: .blue) { openURL(url) }
                 }
-                if let url = PhoneLinks.telegram(contact.telegram) ?? PhoneLinks.sms(contact.phone) {
+                if let url = writeURL {
                     QuickActionButton(title: "Написати", symbol: "paperplane.fill", tint: Brand.blue) { openURL(url) }
+                        .contextMenu { writeMenu }
+                }
+            }
+        }
+    }
+
+    /// «Написати» відкриває головний месенджер, а без месенджерів — SMS.
+    private var writeURL: URL? {
+        if let primary = contact.primaryMessenger, let url = primary.url(for: contact.handle(for: primary)) { return url }
+        return PhoneLinks.sms(contact.phone)
+    }
+
+    /// Утримання «Написати»: усі месенджери з логотипами.
+    @ViewBuilder
+    private var writeMenu: some View {
+        let messengers = contact.messengers
+        Section {
+            ForEach(messengers) { messenger in
+                if let url = messenger.url(for: contact.handle(for: messenger)) {
+                    Button {
+                        openURL(url)
+                    } label: {
+                        Label {
+                            Text(messenger.title)
+                            if messenger == contact.primaryMessenger && messengers.count > 1 {
+                                Text("Головний")
+                            }
+                        } icon: {
+                            MessengerLogo.menuImage(messenger)
+                        }
+                    }
+                }
+            }
+            if let sms = PhoneLinks.sms(contact.phone) {
+                Button("SMS", systemImage: "message.fill") { openURL(sms) }
+            }
+        }
+        if messengers.count > 1 {
+            Menu("Головний месенджер", systemImage: "star") {
+                Picker("Головний месенджер", selection: Binding {
+                    contact.primaryMessenger ?? messengers[0]
+                } set: { choice in
+                    contact.setPrimaryMessenger(choice)
+                    try? context.save()
+                    hapticTick += 1
+                }) {
+                    ForEach(messengers) { messenger in
+                        Text(messenger.title).tag(messenger)
+                    }
                 }
             }
         }
@@ -152,7 +209,9 @@ struct ContactDetailView: View {
     private var rhythmCard: some View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle("Ритм спілкування", symbol: "metronome.fill")
-            InfoRow(label: "Частота", value: frequencyText)
+            LabelValueLayout(label: "Частота") {
+                frequencyMenu
+            }
             InfoRow(label: "Останній зв'язок", value: lastContactText)
             if let due = contact.dueDate() {
                 InfoRow(label: "Наступний", value: due.dayMonth)
@@ -165,6 +224,59 @@ struct ContactDetailView: View {
         let text = FrequencyPreset.describe(days: contact.effectiveFrequencyDays)
         if let tag = contact.frequencySourceTag { return "\(text) (мітка «\(tag.displayName)»)" }
         return text
+    }
+
+    /// Найчастіша частота з міток контакту, якщо є.
+    private var tagFrequency: (days: Int, tag: ContactTag)? {
+        var best: (days: Int, tag: ContactTag)?
+        for tag in contact.sortedTags {
+            guard let days = tag.defaultFrequencyDays, days > 0 else { continue }
+            if best == nil || days < best!.days { best = (days, tag) }
+        }
+        return best
+    }
+
+    /// Частоту для цієї людини можна змінити просто на картці, без редактора.
+    private var frequencyMenu: some View {
+        Menu {
+            Picker("Частота", selection: Binding<Int?> {
+                contact.frequencyDays
+            } set: { days in
+                setFrequency(days)
+            }) {
+                if let inherited = tagFrequency {
+                    Label("Як у мітці «\(inherited.tag.displayName)»", systemImage: "tag").tag(Int?.none)
+                } else {
+                    Text("Без нагадувань").tag(Int?.none)
+                }
+                ForEach(FrequencyPreset.allCases) { preset in
+                    Text(preset.title).tag(Int?.some(preset.rawValue))
+                }
+                if let days = contact.frequencyDays, days > 0, FrequencyPreset(rawValue: days) == nil {
+                    Text(FrequencyPreset.describe(days: days)).tag(Int?.some(days))
+                }
+                if tagFrequency != nil {
+                    Text("Не нагадувати").tag(Int?.some(0))
+                }
+            }
+            Divider()
+            Button("Своя кількість днів…", systemImage: "slider.horizontal.3") { showCustomFrequency = true }
+        } label: {
+            HStack(spacing: 4) {
+                Text(frequencyText)
+                    .multilineTextAlignment(.trailing)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.caption2.weight(.semibold))
+            }
+            .foregroundStyle(Brand.royal)
+        }
+        .menuOrder(.fixed)
+    }
+
+    private func setFrequency(_ days: Int?) {
+        withAnimation(.spring) { contact.frequencyDays = days }
+        try? context.save()
+        hapticTick += 1
     }
 
     private var lastContactText: String {
@@ -186,7 +298,7 @@ struct ContactDetailView: View {
     }
 
     private var hasContactInfo: Bool {
-        !contact.phone.isEmpty || !contact.email.isEmpty || !contact.telegram.isEmpty || !contact.customFields.isEmpty
+        !contact.phone.isEmpty || !contact.email.isEmpty || !contact.messengers.isEmpty || !contact.customFields.isEmpty
     }
 
     private var contactInfoCard: some View {
@@ -198,8 +310,13 @@ struct ContactDetailView: View {
             if !contact.email.isEmpty {
                 LinkRow(label: "Email", value: contact.email, url: PhoneLinks.email(contact.email))
             }
-            if !contact.telegram.isEmpty {
-                LinkRow(label: "Telegram", value: contact.telegram, url: PhoneLinks.telegram(contact.telegram))
+            let messengers = contact.messengers
+            ForEach(messengers) { messenger in
+                MessengerRow(
+                    messenger: messenger,
+                    handle: contact.handle(for: messenger),
+                    isPrimary: messengers.count > 1 && messenger == messengers.first
+                )
             }
             ForEach(contact.sortedCustomFields) { field in
                 InfoRow(label: field.label, value: field.value)
@@ -236,20 +353,18 @@ struct ContactDetailView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                if date.kind == .birthday {
-                    Button { showBirthday = true } label: {
-                        HStack {
-                            row
-                            Image(systemName: "chevron.right")
-                                .font(.caption.weight(.semibold))
-                                .foregroundStyle(.tertiary)
-                        }
-                        .contentShape(.rect)
+                Button {
+                    if date.kind == .birthday { showBirthday = true } else { dateRoute = DateRoute(date: date) }
+                } label: {
+                    HStack {
+                        row
+                        Image(systemName: "chevron.right")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.tertiary)
                     }
-                    .buttonStyle(.plain)
-                } else {
-                    row
+                    .contentShape(.rect)
                 }
+                .buttonStyle(.plain)
             }
             ForEach(sortedRelativeBirthdays) { entry in
                 HStack(spacing: 12) {
@@ -261,6 +376,16 @@ struct ContactDetailView: View {
                     }
                 }
             }
+            Button { dateRoute = DateRoute(date: nil) } label: {
+                Label("Додати важливу дату", systemImage: "plus")
+                    .font(.subheadline.weight(.semibold))
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 12)
+                    .foregroundStyle(Brand.royal)
+                    .contentShape(.rect(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+            .glassEffect(.regular.tint(Brand.royal.opacity(0.12)).interactive(), in: .rect(cornerRadius: 16))
         }
         .card()
     }
@@ -391,6 +516,54 @@ struct ContactDetailView: View {
 
 // MARK: - Pieces
 
+/// Яку дату відкрити в аркуші: нову (`date == nil`) чи наявну.
+struct DateRoute: Identifiable {
+    let id = UUID()
+    let date: ImportantDate?
+}
+
+/// Своя частота спілкування для однієї людини.
+struct CustomFrequencySheet: View {
+    @Environment(\.modelContext) private var context
+    @Environment(\.dismiss) private var dismiss
+    let contact: Contact
+    @State private var days: Int
+
+    init(contact: Contact) {
+        self.contact = contact
+        _days = State(initialValue: max(contact.effectiveFrequencyDays ?? 21, 1))
+    }
+
+    var body: some View {
+        NavigationStack {
+            Form {
+                Section {
+                    Stepper("Кожні \(Plural.days(days))", value: $days, in: 1...365)
+                        .sensoryFeedback(.selection, trigger: days)
+                } footer: {
+                    Text("Ця частота діє лише для \(contact.plainName) і важливіша за частоту з міток.")
+                }
+            }
+            .navigationTitle("Як часто спілкуватися")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Скасувати", systemImage: "xmark") { dismiss() }
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Зберегти", systemImage: "checkmark") {
+                        contact.frequencyDays = days
+                        try? context.save()
+                        Haptics.success()
+                        dismiss()
+                    }
+                }
+            }
+        }
+        .presentationDetents([.height(260)])
+    }
+}
+
 struct CardTitle: View {
     let title: String
     let symbol: String
@@ -453,6 +626,35 @@ struct LinkRow: View {
                 Text(value)
             }
         }
+    }
+}
+
+struct MessengerRow: View {
+    @Environment(\.openURL) private var openURL
+    let messenger: Messenger
+    let handle: String
+    let isPrimary: Bool
+
+    var body: some View {
+        HStack(spacing: 10) {
+            MessengerLogo(messenger: messenger, size: 24)
+            Text(messenger.title).foregroundStyle(.secondary)
+            if isPrimary {
+                Image(systemName: "star.fill")
+                    .font(.caption2)
+                    .foregroundStyle(.yellow)
+                    .accessibilityLabel("Головний")
+            }
+            Spacer(minLength: 12)
+            if let url = messenger.url(for: handle) {
+                Button(handle) { openURL(url) }
+                    .foregroundStyle(Brand.royal)
+            } else {
+                Text(handle)
+            }
+        }
+        .font(.subheadline)
+        .lineLimit(1)
     }
 }
 

@@ -10,7 +10,7 @@ struct RelivoApp: App {
         NotifyPrefs.registerDefaults()
         do {
             container = try ModelContainer(
-                for: Schema(versionedSchema: RelivoSchemaV2.self),
+                for: Schema(versionedSchema: RelivoSchemaV3.self),
                 migrationPlan: RelivoMigrationPlan.self
             )
         } catch {
@@ -44,7 +44,8 @@ struct RootView: View {
             }
         }
         .tabBarMinimizeBehavior(.onScrollDown)
-        .preferredColorScheme(appearance.colorScheme)
+        .onAppear { appearance.apply() }
+        .onChange(of: appearance) { _, value in value.apply() }
         .task {
             SampleData.markLegacyDemo(in: context)
             let scheduler = NotificationScheduler.shared
@@ -56,6 +57,7 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             // Після повернення в застосунок і перед виходом перераховуємо сповіщення.
+            if phase == .active { appearance.apply() }
             if phase == .active || phase == .background {
                 NotificationScheduler.shared.scheduleRefresh(container: context.container, delay: .zero)
             }

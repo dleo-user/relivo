@@ -153,7 +153,7 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("Налаштування")
-            .preferredColorScheme(appearance.colorScheme)
+            .onChange(of: appearance) { _, value in value.apply() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
