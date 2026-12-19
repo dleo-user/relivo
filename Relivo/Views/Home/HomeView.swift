@@ -397,6 +397,7 @@ struct DueRow: View {
                     .font(.headline)
                     // На найбільших шрифтах ім'я переноситься, а не обрізається до «Мак…».
                     .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
                 Text(statusText)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(statusColor)
