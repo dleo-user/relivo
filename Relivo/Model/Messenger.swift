@@ -140,6 +140,11 @@ struct MessengerLogo: View {
             .accessibilityHidden(true)
     }
 
+    /// Логотип для меню UIKit, у власних кольорах.
+    static func menuUIImage(_ messenger: Messenger) -> UIImage? {
+        UIImage(named: messenger.assetName)?.withRenderingMode(.alwaysOriginal)
+    }
+
     /// Кольорова картинка для меню: системні меню інакше перефарбовують іконки в один колір.
     @MainActor
     static func menuImage(_ messenger: Messenger) -> Image {
