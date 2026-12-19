@@ -83,8 +83,14 @@ struct DemoName: View {
         self.init(tag.name, isDemo: tag.isDemo, compact: compact)
     }
 
+    @Environment(\.dynamicTypeSize) private var typeSize
+
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 5) {
+        // На найбільших шрифтах значок іде під ім'я, щоб ім'я не стискалося до «Ма-ксим».
+        let layout = typeSize.isAccessibilitySize && !compact
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(alignment: .firstTextBaseline, spacing: 5))
+        layout {
             Text(name)
             if isDemo { DemoBadge(compact: compact) }
         }

@@ -7,7 +7,7 @@ options:
   createIntermediateGroups: true
 settings:
   base:
-    MARKETING_VERSION: "0.10.1"
+    MARKETING_VERSION: "0.10.2"
     CURRENT_PROJECT_VERSION: "1"
     SWIFT_VERSION: "6.0"
 targets:
@@ -19,6 +19,9 @@ targets:
       - Shared
     dependencies:
       - target: RelivoWidget
+    scheme:
+      testTargets:
+        - RelivoUITests
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.dleo.relivo
@@ -68,3 +71,20 @@ targets:
         CFBundleDisplayName: Relivo
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
+  RelivoUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - RelivoUITests
+    dependencies:
+      - target: Relivo
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.dleo.relivo.uitests
+        GENERATE_INFOPLIST_FILE: YES
+        TEST_TARGET_NAME: Relivo
+        TARGETED_DEVICE_FAMILY: "1"
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: NO
+        CODE_SIGNING_REQUIRED: NO
+        CODE_SIGN_IDENTITY: ""

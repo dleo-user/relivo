@@ -222,6 +222,7 @@ struct ContactsListView: View {
 
 struct ContactRow: View {
     let contact: Contact
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var subtitle: String {
         guard let days = contact.daysUntilDue() else {
@@ -235,7 +236,10 @@ struct ContactRow: View {
         HStack(spacing: 12) {
             AvatarView(contact: contact, size: 42)
             VStack(alignment: .leading, spacing: 3) {
-                DemoName(contact: contact).font(.headline).lineLimit(1)
+                DemoName(contact: contact)
+                    .font(.headline)
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
+                    .fixedSize(horizontal: false, vertical: typeSize.isAccessibilitySize)
                 Text(subtitle)
                     .font(.caption)
                     .foregroundStyle((contact.daysUntilDue() ?? 1) < 0 ? AnyShapeStyle(.red) : AnyShapeStyle(.secondary))
