@@ -261,12 +261,28 @@ class RelivoUITestCase: XCTestCase {
     /// Закриває меню чи спливне вікно торканням угорі екрана.
     @MainActor
     func tapOutside() {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        let dismiss = app.descendants(matching: .any)["PopoverDismissRegion"]
+        if dismiss.exists {
+            dismiss.tap()
+        } else {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.06)).tap()
+        }
+        // Якщо меню ще відкрите, торкаємося порожнього місця збоку.
+        if dismiss.waitForExistence(timeout: 0.5) {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.5)).tap()
+        }
     }
 
     @MainActor
     func goBack() {
-        // Кнопка «назад» — найлівіша кнопка панелі навігації.
+        let system = app.navigationBars.buttons["BackButton"]
+        if system.exists {
+            if !system.isHittable { tapOutside() }
+            system.tap()
+            log("  назад")
+            return
+        }
+        // Інакше «назад» — найлівіша кнопка панелі навігації.
         let buttons = app.navigationBars.buttons.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
         if let back = buttons.min(by: { $0.frame.minX < $1.frame.minX }), back.frame.minX < 80 {
             back.tap()
