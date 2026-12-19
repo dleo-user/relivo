@@ -6,13 +6,25 @@ import Combine
 struct RelivoApp: App {
     let container: ModelContainer
 
+    /// Запуск з UI-тестів: чиста база в пам'яті й налаштування за замовчуванням.
+    static let isUITesting = ProcessInfo.processInfo.arguments.contains("-uiTesting")
+
     init() {
+        if Self.isUITesting, let domain = Bundle.main.bundleIdentifier {
+            UserDefaults.standard.removePersistentDomain(forName: domain)
+        }
         NotifyPrefs.registerDefaults()
         do {
-            container = try ModelContainer(
-                for: Schema(versionedSchema: RelivoSchemaV3.self),
-                migrationPlan: RelivoMigrationPlan.self
-            )
+            let schema = Schema(versionedSchema: RelivoSchemaV3.self)
+            if Self.isUITesting {
+                container = try ModelContainer(
+                    for: schema,
+                    migrationPlan: RelivoMigrationPlan.self,
+                    configurations: ModelConfiguration(isStoredInMemoryOnly: true)
+                )
+            } else {
+                container = try ModelContainer(for: schema, migrationPlan: RelivoMigrationPlan.self)
+            }
         } catch {
             fatalError("Не вдалося відкрити базу даних: \(error)")
         }

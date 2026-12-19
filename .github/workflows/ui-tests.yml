@@ -1,0 +1,156 @@
+name: UI tests (simulator)
+
+# Сценарії «як користувач» на симуляторі iPhone: чотири проходи
+# (українська/англійська × світла/темна тема), скріншоти кожного кроку.
+# Результати: артефакт запуску і переопублікований реліз `ui-tests` з архівом.
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: ui-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  ui-tests:
+    runs-on: xcode-27
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select latest Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        run: xcodegen generate
+
+      - name: Pick and boot an iPhone simulator
+        id: sim
+        run: |
+          xcrun simctl list runtimes
+          UDID=$(xcrun simctl list devices available -j | python3 -c '
+          import json, sys, re
+          data = json.load(sys.stdin)["devices"]
+          best = None
+          for runtime, devices in data.items():
+              m = re.search(r"iOS-(\d+)-(\d+)", runtime)
+              if not m:
+                  continue
+              version = (int(m.group(1)), int(m.group(2)))
+              for d in devices:
+                  name = d["name"]
+                  if not name.startswith("iPhone"):
+                      continue
+                  # Звичайний «Pro» найближчий до телефона користувача.
+                  score = (version, name.endswith("Pro"), "Max" not in name, name)
+                  if best is None or score > best[0]:
+                      best = (score, d["udid"], name, runtime)
+          print(best[1])
+          print(best, file=sys.stderr)
+          ')
+          echo "udid=$UDID" >> "$GITHUB_OUTPUT"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          # Акуратний рядок стану на скріншотах.
+          xcrun simctl status_bar "$UDID" override --time "9:41" --batteryState charged --batteryLevel 100 --cellularBars 4 --wifiBars 3 || true
+
+      - name: Build for testing
+        run: |
+          set -o pipefail
+          xcodebuild build-for-testing \
+            -project Relivo.xcodeproj \
+            -scheme Relivo \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            2>&1 | tee build.log | grep -E "error:|warning: .*RelivoUITests|BUILD|\*\*" || true
+          grep -q "TEST BUILD SUCCEEDED" build.log
+
+      - name: Report compile errors as annotations
+        if: failure()
+        run: |
+          grep -E "error: " build.log | sort -u | head -40 | while IFS= read -r line; do
+            echo "::error::$line"
+          done || true
+
+      - name: Run user journeys (uk/en × light/dark)
+        id: tests
+        run: |
+          mkdir -p ui-shots results
+          status=0
+          for cfg in uk-light uk-dark en-light en-dark; do
+            lang="${cfg%-*}"
+            look="${cfg#*-}"
+            echo "::group::$cfg"
+            TEST_RUNNER_RELIVO_LANG="$lang" \
+            TEST_RUNNER_RELIVO_APPEARANCE="$look" \
+            TEST_RUNNER_RELIVO_SCREENSHOT_DIR="$PWD/ui-shots" \
+            xcodebuild test-without-building \
+              -project Relivo.xcodeproj \
+              -scheme Relivo \
+              -destination "id=${{ steps.sim.outputs.udid }}" \
+              -derivedDataPath build \
+              -testLanguage "$lang" \
+              -resultBundlePath "results/$cfg.xcresult" \
+              > "results/$cfg.log" 2>&1 || status=1
+            grep -E "Test Case|error:|\[RELIVO\]" "results/$cfg.log" | tail -400 || true
+            echo "::endgroup::"
+            xcrun xcresulttool get test-results summary --path "results/$cfg.xcresult" > "results/$cfg-summary.json" 2>/dev/null || true
+            xcrun xcresulttool get test-results tests --path "results/$cfg.xcresult" > "results/$cfg-tests.json" 2>/dev/null || true
+            # Збої тестів стають анотаціями запуску.
+            grep -E "error: -\[|: error: " "results/$cfg.log" | sed -E 's/^.*error: //' | sort -u | head -15 | while IFS= read -r line; do
+              echo "::error title=$cfg::$line"
+            done || true
+          done
+          echo "status=$status" >> "$GITHUB_OUTPUT"
+
+      - name: Collect crash logs
+        if: always()
+        run: |
+          mkdir -p ui-shots/crashes
+          find ~/Library/Logs/DiagnosticReports -name 'Relivo*' -newer build.log -exec cp {} ui-shots/crashes/ \; 2>/dev/null || true
+
+      - name: Package results
+        if: always()
+        run: |
+          cp results/*.log results/*.json ui-shots/ 2>/dev/null || true
+          (cd ui-shots && zip -qr ../ui-test-results.zip .)
+          ls -lh ui-test-results.zip
+
+      - name: Upload artifact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ui-test-results-${{ github.run_number }}
+          path: |
+            ui-test-results.zip
+            results/*.xcresult
+          retention-days: 14
+
+      - name: Publish results as release "ui-tests"
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          gh release delete ui-tests --yes --cleanup-tag || true
+          gh release create ui-tests ui-test-results.zip \
+            --target "$SHA" \
+            --title "UI-тести: скріншоти (запуск ${{ github.run_number }})" \
+            --notes "Скріншоти й журнал сценаріїв на симуляторі. Коміт $SHA." \
+            --prerelease
+
+      - name: Fail if any journey failed
+        if: steps.tests.outputs.status != '0'
+        run: exit 1
