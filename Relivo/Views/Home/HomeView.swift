@@ -365,6 +365,7 @@ struct StatTile: View {
 
 struct DueRow: View {
     let item: DueItem
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private var statusText: String {
         switch item.daysLeft {
@@ -394,7 +395,8 @@ struct DueRow: View {
             VStack(alignment: .leading, spacing: 3) {
                 DemoName(contact: item.contact)
                     .font(.headline)
-                    .lineLimit(1)
+                    // На найбільших шрифтах ім'я переноситься, а не обрізається до «Мак…».
+                    .lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
                 Text(statusText)
                     .font(.subheadline.weight(.medium))
                     .foregroundStyle(statusColor)

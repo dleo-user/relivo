@@ -278,7 +278,9 @@ struct ContactDetailView: View {
     private var lastContactText: String {
         guard let last = contact.lastInteraction else { return L("ще не записано") }
         let days = RelativeDay.daysBetween(last.date, .now)
-        return "\(RelativeDay.phrase(-days).capitalizedFirst), \(last.title.lowercased())"
+        // Назва месенджера лишається з великої літери: «повідомлення · Telegram».
+        let channel = last.channel.map { " · \($0.title)" } ?? ""
+        return "\(RelativeDay.phrase(-days).capitalizedFirst), \(last.kind.title.lowercased())\(channel)"
     }
 
     private var tagsCard: some View {

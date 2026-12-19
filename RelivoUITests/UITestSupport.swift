@@ -162,8 +162,37 @@ class RelivoUITestCase: XCTestCase {
     @discardableResult
     func tapTab(_ key: String) -> Bool {
         let tab = app.tabBars.buttons[t(key)]
-        if tab.waitForExistence(timeout: 5) { tab.tap(); log("  вкладка «\(t(key))»"); return true }
+        if tab.waitForExistence(timeout: 3) && tab.isHittable { tab.tap(); log("  вкладка «\(t(key))»"); return true }
+        // Після прокрутки панель вкладок згортається до однієї кнопки: розгортаємо її.
+        for _ in 0..<3 {
+            let bar = app.tabBars.firstMatch
+            if bar.exists { bar.buttons.element(boundBy: 0).tap() }
+            if tab.waitForExistence(timeout: 2) && tab.isHittable { tab.tap(); log("  вкладка «\(t(key))» (після розгортання)"); return true }
+            let list: XCUIElement = app.collectionViews.firstMatch
+            if list.exists { list.swipeDown(velocity: .fast) }
+            if tab.waitForExistence(timeout: 2) && tab.isHittable { tab.tap(); log("  вкладка «\(t(key))» (після прокрутки)"); return true }
+        }
         return tap(key)
+    }
+
+    /// Ховає клавіатуру, якщо вона відкрита (у цифровій немає кнопки «Готово»).
+    @MainActor
+    func hideKeyboard() {
+        guard app.keyboards.firstMatch.exists else { return }
+        let title = app.navigationBars.firstMatch
+        if title.exists { title.tap() }
+        if app.keyboards.firstMatch.exists {
+            app.collectionViews.firstMatch.swipeDown(velocity: .slow)
+        }
+    }
+
+    /// Гортає картку контакту (ScrollView). Не тягне весь екран донизу:
+    /// на картці, відкритій «зумом», такий жест закриває її.
+    @MainActor
+    func scrollCard(up: Bool = true) {
+        let scroll: XCUIElement = app.scrollViews.firstMatch
+        let target: XCUIElement = scroll.exists ? scroll : app
+        if up { target.swipeUp(velocity: .slow) } else { target.swipeDown(velocity: .slow) }
     }
 
     /// Гортає список, поки елемент не стане доступним для натискання.
@@ -190,6 +219,7 @@ class RelivoUITestCase: XCTestCase {
 
     @MainActor
     func typeInto(_ field: XCUIElement, _ text: String, what: String) {
+        if !field.waitForExistence(timeout: 2) { scrollIntoView(field) }
         guard expect(field, what) else { return }
         scrollIntoView(field)
         field.tap()
@@ -268,8 +298,13 @@ class RelivoUITestCase: XCTestCase {
     }
 
     /// Дерево елементів екрана: допомагає зрозуміти, чому щось не знайшлося.
+    private var treeDumps = 0
+
     @MainActor
     func dumpTree(_ reason: String) {
+        // Дерево знімається довго: досить перших кількох на тест.
+        treeDumps += 1
+        guard treeDumps <= 4 else { return }
         guard let dir = Self.outDir?.appendingPathComponent(Self.config, isDirectory: true) else { return }
         let safe = reason.prefix(40).replacingOccurrences(of: "/", with: "-")
         let file = dir.appendingPathComponent("\(testName)-tree-\(safe).txt")

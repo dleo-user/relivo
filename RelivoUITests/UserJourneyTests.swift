@@ -65,8 +65,10 @@ final class UserJourneyTests: RelivoUITestCase {
         typeInto(app.textFields[t("Телефон")], "+380671234567", what: "Телефон")
 
         // Месенджер Telegram
+        hideKeyboard()
         if scrollToFind(button("Додати месенджер"), "кнопка «Додати месенджер»") {
             button("Додати месенджер").tap()
+            if !el("Telegram").waitForExistence(timeout: 2) { button("Додати месенджер").tap() }
             snap("messenger-menu")
             tap("Telegram")
             let tg = app.textFields[t("@нік або номер")]
@@ -104,7 +106,11 @@ final class UserJourneyTests: RelivoUITestCase {
         snap("checkin-sheet")
         tap("Повідомлення")
         snap("checkin-message-channels")
-        let note = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields[t("Про що говорили?")]
+        // Поле нотатки нижче видимої частини аркуша: гортаємо (аркуш розгортається).
+        let noteQuery = NSPredicate(format: "placeholderValue == %@ OR label == %@", t("Про що говорили?"), t("Про що говорили?"))
+        let note = app.descendants(matching: .any).matching(noteQuery).firstMatch
+        if !note.exists { app.collectionViews.firstMatch.swipeUp(velocity: .slow) }
+        snap("checkin-scrolled")
         typeInto(note, "Talked about the trip", what: "нотатка розмови")
         tap("Зберегти")
         expect(anyContaining("Talked about the trip"), "запис з'явився в історії", timeout: 4)
@@ -121,13 +127,10 @@ final class UserJourneyTests: RelivoUITestCase {
         }
 
         // Решта картки
-        app.swipeUp()
+        scrollCard()
         snap("card-middle")
-        app.swipeUp()
+        scrollCard()
         snap("card-bottom")
-
-        // Частота з картки
-        app.swipeDown(); app.swipeDown()
 
         // Редагування
         tap("Змінити")
@@ -225,14 +228,20 @@ final class UserJourneyTests: RelivoUITestCase {
         if scrollToFind(maksym, "Максим у «Сьогодні»") {
             maksym.swipeRight(velocity: .slow)
             snap("swipe-right")
+            let quick = button("Зв'язався")
+            if quick.waitForExistence(timeout: 2) { quick.tap() }
             sleep(1)
             snap("after-swipe-right")
+            if cell(containing: "Максим").staticTexts.matching(NSPredicate(format: "label CONTAINS %@", prefix("Прострочено на %@"))).firstMatch.exists {
+                fail("після «Зв'язався» Максим досі прострочений")
+            }
         }
 
         // Утримання рядка: контекстне меню
         let row = app.cells.containing(NSPredicate(format: "label CONTAINS %@", "Коваленко")).firstMatch
         if scrollToFind(row, "рядок Коваленко") {
-            row.press(forDuration: 1.2)
+            row.press(forDuration: 1.5)
+            expect(el("Детальніше…"), "контекстне меню рядка («Детальніше…»)", timeout: 3)
             snap("row-context-menu")
             tapOutside()
         }
@@ -273,9 +282,9 @@ final class UserJourneyTests: RelivoUITestCase {
             andrii.tap()
             sleep(1)
             snap("demo-card")
-            app.swipeUp()
+            scrollCard()
             snap("demo-card-middle")
-            app.swipeUp()
+            scrollCard()
             snap("demo-card-bottom")
             let tree = button("Родинне дерево")
             if scrollToFind(tree, "«Родинне дерево» в демо-картці") {
@@ -354,7 +363,7 @@ final class UserJourneyTests: RelivoUITestCase {
             row.tap()
             sleep(1)
             snap("card-large")
-            app.swipeUp()
+            scrollCard()
             snap("card-large-2")
         }
     }

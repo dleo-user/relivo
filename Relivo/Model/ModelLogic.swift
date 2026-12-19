@@ -9,10 +9,9 @@ extension Contact {
         set { genderRaw = newValue.rawValue }
     }
 
-    /// Ім'я для показу. Демо-контакти завжди мають позначку [Demo], яку не можна стерти.
-    var displayName: String {
-        isDemo ? "\(plainName) \(SampleData.marker)" : plainName
-    }
+    /// Ім'я для показу в тексті. Демо-записи позначає окремий значок DEMO (`DemoName`),
+    /// тож у рядках (підписи, діалоги, сповіщення) позначки «[Demo]» немає.
+    var displayName: String { plainName }
 
     /// Ім'я без позначки демо.
     var plainName: String {
@@ -278,10 +277,8 @@ extension ImportantDate {
 // MARK: - ContactTag
 
 extension ContactTag {
-    /// Назва для показу: демо-мітки мають позначку [Demo].
-    var displayName: String {
-        isDemo ? "\(name) \(SampleData.marker)" : name
-    }
+    /// Назва для показу в тексті; демо-мітки позначає значок DEMO (`DemoName`).
+    var displayName: String { name }
 
     static let palette: [String] = [
         "#4C1BF0", "#008EFE", "#8A10FD", "#FF2D55", "#FF9500",
