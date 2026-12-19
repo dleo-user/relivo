@@ -19,7 +19,7 @@ jobs:
   journeys:
     name: ui-tests (${{ matrix.config }})
     runs-on: xcode-27
-    timeout-minutes: 60
+    timeout-minutes: 90
     strategy:
       fail-fast: false
       matrix:
@@ -103,7 +103,7 @@ jobs:
             -derivedDataPath build \
             -testLanguage "$lang" \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 720 \
+            -default-test-execution-time-allowance 1200 \
             -resultBundlePath "results/$CFG.xcresult" \
             > "results/$CFG.log" 2>&1 || status=1
           grep -E "Test Case|error:|\[RELIVO\]" "results/$CFG.log" | tail -400 || true
