@@ -10,15 +10,34 @@ struct LogInteractionSheet: View {
     @State private var kind: InteractionKind
     @State private var date = Date()
     @State private var note = ""
+    @State private var channel: MessageChannel?
+
+    /// Аркуш після кнопки «Зв'язався»: питає, як саме і про що.
+    var isQuickCheckIn = false
 
     /// Аркуш після дзвінка з Relivo: питає підсумок розмови.
     var isCallSummary = false
     /// Коли почався дзвінок (для запису).
     var callStartedAt: Date?
 
-    init(contact: Contact) {
+    init(contact: Contact, quickCheckIn: Bool = false) {
         self.contact = contact
+        self.isQuickCheckIn = quickCheckIn
+        let last = contact.lastInteraction
         _kind = State(initialValue: contact.defaultInteractionKind)
+        _channel = State(initialValue: last?.kind == .message ? (last?.channel ?? Self.defaultChannel(contact)) : Self.defaultChannel(contact))
+    }
+
+    /// Канал за замовчуванням: головний месенджер, а без нього — нічого.
+    private static func defaultChannel(_ contact: Contact) -> MessageChannel? {
+        contact.primaryMessenger.map(MessageChannel.init)
+    }
+
+    /// Месенджери людини (або всі, якщо не додано жодного) і SMS.
+    private var channelOptions: [MessageChannel] {
+        let own = contact.messengers.map(MessageChannel.init)
+        let base = own.isEmpty ? Messenger.allCases.map(MessageChannel.init) : own
+        return base + [.sms]
     }
 
     init(callSummaryFor contact: Contact, startedAt: Date) {
@@ -47,6 +66,21 @@ struct LogInteractionSheet: View {
                     }
                 }
 
+                if isQuickCheckIn {
+                    Section {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Як ви зв'язалися?", systemImage: "checkmark.circle.fill")
+                                .font(.headline)
+                                .foregroundStyle(.green)
+                            Text("Оберіть спосіб і, за бажання, коротко запишіть, про що говорили.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 0, trailing: 4))
+                    }
+                }
+
                 Section {
                     HStack(spacing: 8) {
                         ForEach(InteractionKind.allCases) { option in
@@ -58,6 +92,23 @@ struct LogInteractionSheet: View {
                     .listRowInsets(EdgeInsets(top: 8, leading: 8, bottom: 8, trailing: 8))
                     .listRowBackground(Color.clear)
                     .sensoryFeedback(.selection, trigger: kind)
+                }
+
+                if kind == .message {
+                    Section("Де писали") {
+                        ScrollView(.horizontal, showsIndicators: false) {
+                            HStack(spacing: 8) {
+                                ForEach(channelOptions) { option in
+                                    ChannelChip(channel: option, selected: option == channel) {
+                                        withAnimation(.snappy) { channel = channel == option ? nil : option }
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 2)
+                        }
+                        .sensoryFeedback(.selection, trigger: channel)
+                    }
+                    .transition(.opacity)
                 }
 
                 Section {
@@ -94,7 +145,7 @@ struct LogInteractionSheet: View {
     }
 
     private func save() {
-        contact.logInteraction(kind, date: date, note: note.trimmingCharacters(in: .whitespacesAndNewlines), in: context)
+        contact.logInteraction(kind, channel: kind == .message ? channel : nil, date: date, note: note.trimmingCharacters(in: .whitespacesAndNewlines), in: context)
         try? context.save()
         Haptics.success()
         dismiss()
@@ -122,6 +173,31 @@ private struct KindButton: View {
             .padding(.vertical, 12)
             .background(selected ? kind.tint : kind.tint.opacity(0.14), in: .rect(cornerRadius: 18))
             .contentShape(.rect(cornerRadius: 18))
+        }
+        .buttonStyle(.plain)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+private struct ChannelChip: View {
+    let channel: MessageChannel
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 6) {
+                ChannelLogo(channel: channel, size: 20)
+                Text(channel.title)
+                    .font(.subheadline.weight(.semibold))
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(selected ? Color.blue.opacity(0.18) : Color.secondary.opacity(0.1), in: .capsule)
+            .overlay {
+                Capsule().strokeBorder(selected ? Color.blue : .clear, lineWidth: 1.5)
+            }
+            .contentShape(.capsule)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])

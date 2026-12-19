@@ -10,6 +10,7 @@ struct ContactDetailView: View {
 
     @State private var showEditor = false
     @State private var showLog = false
+    @State private var showCheckIn = false
     @State private var showBirthday = false
     @State private var dateRoute: DateRoute?
     @State private var showCustomFrequency = false
@@ -59,6 +60,9 @@ struct ContactDetailView: View {
         }
         .sheet(isPresented: $showLog) {
             LogInteractionSheet(contact: contact)
+        }
+        .sheet(isPresented: $showCheckIn) {
+            LogInteractionSheet(contact: contact, quickCheckIn: true)
         }
         .sheet(isPresented: $showBirthday) {
             BirthdaySheet(contact: contact)
@@ -136,11 +140,7 @@ struct ContactDetailView: View {
         return GlassEffectContainer(spacing: 10) {
             layout {
                 QuickActionButton(title: "Зв'язався", symbol: "checkmark.circle.fill", tint: .green) {
-                    withAnimation(.spring(duration: 0.4)) {
-                        contact.logInteraction(contact.defaultInteractionKind, in: context)
-                    }
-                    try? context.save()
-                    hapticTick += 1
+                    showCheckIn = true
                 }
                 QuickActionButton(title: "Записати", symbol: "square.and.pencil", tint: Brand.indigo) {
                     showLog = true
@@ -151,8 +151,12 @@ struct ContactDetailView: View {
                     }
                 }
                 if let url = writeURL {
-                    QuickActionButton(title: "Написати", symbol: "paperplane.fill", tint: Brand.blue) { openURL(url) }
-                        .contextMenu { writeMenu }
+                    // Натискання відкриває головний месенджер, утримання — список усіх.
+                    QuickActionMenuButton(title: "Написати", symbol: "paperplane.fill", tint: Brand.blue) {
+                        writeMenu
+                    } primaryAction: {
+                        openURL(url)
+                    }
                 }
             }
         }
@@ -284,7 +288,7 @@ struct ContactDetailView: View {
     private var lastContactText: String {
         guard let last = contact.lastInteraction else { return L("ще не записано") }
         let days = RelativeDay.daysBetween(last.date, .now)
-        return "\(RelativeDay.phrase(-days).capitalizedFirst), \(last.kind.title.lowercased())"
+        return "\(RelativeDay.phrase(-days).capitalizedFirst), \(last.title.lowercased())"
     }
 
     private var tagsCard: some View {
@@ -694,15 +698,60 @@ struct QuickActionButton: View {
     }
 }
 
+/// Та сама кнопка, але з меню: натискання робить головну дію, утримання показує меню.
+/// Звичайний `.contextMenu` на кнопці з інтерактивним «склом» на пристрої не відкривався,
+/// тому тут системне меню з головною дією, без інтерактивного скла.
+struct QuickActionMenuButton<MenuContent: View>: View {
+    let title: String
+    let symbol: String
+    let tint: Color
+    @ViewBuilder let menu: () -> MenuContent
+    let primaryAction: () -> Void
+    @State private var tapCount = 0
+
+    var body: some View {
+        Menu {
+            menu()
+        } label: {
+            VStack(spacing: 6) {
+                Image(systemName: symbol)
+                    .font(.title3)
+                    .symbolEffect(.bounce, value: tapCount)
+                Text(L(title))
+                    .font(.caption.weight(.semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+            }
+            .foregroundStyle(tint)
+            .frame(maxWidth: .infinity)
+            .padding(.vertical, 12)
+            .contentShape(.rect(cornerRadius: 20))
+        } primaryAction: {
+            tapCount += 1
+            primaryAction()
+        }
+        .menuIndicator(.hidden)
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(tint.opacity(0.12)), in: .rect(cornerRadius: 20))
+    }
+}
+
 struct InteractionRow: View {
     let interaction: Interaction
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
             SymbolBadge(symbol: interaction.kind.symbol, tint: interaction.kind.tint)
+                .overlay(alignment: .bottomTrailing) {
+                    if let channel = interaction.channel {
+                        ChannelLogo(channel: channel, size: 15)
+                            .background(Circle().fill(.background).padding(-1.5))
+                            .offset(x: 4, y: 4)
+                    }
+                }
             VStack(alignment: .leading, spacing: 2) {
                 HStack {
-                    Text(interaction.kind.title).font(.subheadline.weight(.semibold))
+                    Text(interaction.title).font(.subheadline.weight(.semibold))
                     Spacer()
                     Text("\(interaction.date.dayMonth), \(interaction.date.time)")
                         .font(.caption)
