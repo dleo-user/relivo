@@ -258,7 +258,8 @@ final class UserJourneyTests: RelivoUITestCase {
         snap("contacts-grouped")
         tap("Групувати за мітками")
 
-        let chip = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", t("Університет"))).firstMatch
+        // Капсула фільтра (а не рядок контакту, де ця мітка теж є).
+        let chip = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", t("Університет"))).firstMatch
         if expect(chip, "мітка «Університет» у фільтрі") {
             chip.tap()
             sleep(1)

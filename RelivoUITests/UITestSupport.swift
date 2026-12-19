@@ -266,16 +266,28 @@ class RelivoUITestCase: XCTestCase {
 
     @MainActor
     func goBack() {
-        let back = app.navigationBars.buttons.element(boundBy: 0)
-        if back.exists { back.tap() }
+        // Кнопка «назад» — найлівіша кнопка панелі навігації.
+        let buttons = app.navigationBars.buttons.allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+        if let back = buttons.min(by: { $0.frame.minX < $1.frame.minX }), back.frame.minX < 80 {
+            back.tap()
+            log("  назад")
+        } else {
+            log("  назад: кнопку не знайдено")
+        }
     }
 
     // MARK: - Скріншоти й журнал
 
     /// Ім'я файлу без символів, які не приймають артефакти GitHub і Windows.
     static func safeFileName(_ text: String) -> String {
-        let bad = CharacterSet(charactersIn: "/\\:\"<>|*?\r\n")
-        return String(text.unicodeScalars.map { bad.contains($0) ? "-" : Character($0) })
+        // Латиницею й без розділових знаків: короткі імена, які приймають усі системи.
+        let latin = text.applyingTransform(.toLatin, reverse: false)?
+            .applyingTransform(.stripDiacritics, reverse: false) ?? text
+        let allowed = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "-_"))
+        let mapped = latin.unicodeScalars.map { scalar -> Character in
+            scalar.isASCII && allowed.contains(scalar) ? Character(scalar) : "-"
+        }
+        return String(String(mapped).prefix(60))
     }
 
     @MainActor
