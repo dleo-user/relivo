@@ -293,7 +293,7 @@ struct RelivoWidgetView: View {
                 .font(.caption)
                 .foregroundStyle(.secondary)
             // Технічна підказка, чому віджет не бачить даних (код Keychain).
-            Text(verbatim: "kc \(SharedStore.lastReadStatus.map(String.init) ?? "-") · \(SharedStore.keychainGroup ?? "-")")
+            Text(verbatim: "kc \(SharedStore.lastReadStatus.map(String.init) ?? "-") · \(SharedStore.defaultKeychainGroup)")
                 .font(.system(size: 8).monospaced())
                 .foregroundStyle(.tertiary)
                 .lineLimit(2)

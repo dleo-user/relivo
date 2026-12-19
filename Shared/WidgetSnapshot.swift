@@ -110,13 +110,15 @@ enum SharedStore {
 
     // MARK: Keychain
 
+    /// Без явної групи: Sideloadly з безкоштовним Apple ID підписує і застосунок,
+    /// і віджет з однаковим правом `TEAMID.*` (буквально), і саме воно стає групою
+    /// за замовчуванням. Тож запис без групи потрапляє в `TEAMID.*`, а читання
+    /// без групи шукає в усіх групах віджета, серед яких та сама `TEAMID.*`.
     private static func keychainQuery() -> [String: Any]? {
-        guard let keychainGroup else { return nil }
-        return [
+        [
             kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: keychainService,
             kSecAttrAccount as String: keychainAccount,
-            kSecAttrAccessGroup as String: keychainGroup,
         ]
     }
 
