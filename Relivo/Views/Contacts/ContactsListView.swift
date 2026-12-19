@@ -110,7 +110,7 @@ struct ContactsListView: View {
                 ContactEditorView(contact: nil, draft: item.draft)
             }
             .confirmationDialog(
-                "Видалити \(pendingDelete?.displayName ?? "контакт")?",
+                "Видалити \(pendingDelete?.displayName ?? L("контакт"))?",
                 isPresented: Binding(get: { pendingDelete != nil }, set: { if !$0 { pendingDelete = nil } }),
                 titleVisibility: .visible,
                 presenting: pendingDelete
@@ -227,8 +227,8 @@ struct ContactRow: View {
         guard let days = contact.daysUntilDue() else {
             return FrequencyPreset.describe(days: contact.effectiveFrequencyDays)
         }
-        if days < 0 { return "Прострочено на \(RelativeDay.span(-days))" }
-        return "Зв'язатися \(RelativeDay.phrase(days))"
+        if days < 0 { return L("Прострочено на %@", RelativeDay.span(-days)) }
+        return L("Зв'язатися %@", RelativeDay.phrase(days))
     }
 
     var body: some View {

@@ -296,7 +296,7 @@ struct ContactEditorView: View {
     private var frequencySection: some View {
         Section {
             Picker("Як часто спілкуватися", selection: $draft.frequency.animation()) {
-                Text(inheritedFrequencyHint == nil ? "Не задано" : "Як у мітці").tag(FrequencyChoice.none)
+                Text(inheritedFrequencyHint == nil ? L("Не задано") : L("Як у мітці")).tag(FrequencyChoice.none)
                 ForEach(FrequencyPreset.allCases) { preset in
                     Text(preset.title).tag(FrequencyChoice.preset(preset.rawValue))
                 }
@@ -324,7 +324,7 @@ struct ContactEditorView: View {
         let selected = allTags.filter { draft.tagIDs.contains($0.id) }
         guard let days = selected.compactMap(\.defaultFrequencyDays).min(),
               let tag = selected.first(where: { $0.defaultFrequencyDays == days }) else { return nil }
-        return "Частота береться з мітки «\(tag.displayName)»: \(FrequencyPreset.describe(days: days).lowercased())."
+        return L("Частота береться з мітки «%@»: %@.", tag.displayName, FrequencyPreset.describe(days: days).lowercased())
     }
 
     private var tagsSection: some View {
@@ -406,7 +406,7 @@ struct ContactEditorView: View {
                         }
                         .buttonStyle(.plain)
                         .sensoryFeedback(.selection, trigger: isPrimary)
-                        .accessibilityLabel(isPrimary ? "Головний месенджер" : "Зробити головним")
+                        .accessibilityLabel(isPrimary ? L("Головний месенджер") : L("Зробити головним"))
                     }
                 }
             }

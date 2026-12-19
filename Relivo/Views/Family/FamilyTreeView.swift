@@ -32,7 +32,7 @@ struct FamilyTreeView: View {
     }
 
     private var focusLabel: String {
-        if focus.id == root.id { return focus.isFullContact ? "У центрі" : "Запис" }
+        if focus.id == root.id { return focus.isFullContact ? L("У центрі") : L("Запис") }
         return root.relation(to: focus).map { "\($0.label) · \(root.firstName.isEmpty ? root.displayName : root.firstName)" } ?? ""
     }
 
@@ -106,8 +106,8 @@ struct FamilyTreeView: View {
             }
         } message: { request in
             Text(request.person.isFullContact
-                 ? "Зв'язок буде видалено, а сам контакт залишиться."
-                 : "Запис «\(request.person.displayName)» буде видалено, якщо він більше ні з ким не пов'язаний.")
+                 ? L("Зв'язок буде видалено, а сам контакт залишиться.")
+                 : L("Запис «%@» буде видалено, якщо він більше ні з ким не пов'язаний.", request.person.displayName))
         }
         .sensoryFeedback(.selection, trigger: focus.id)
         .sensoryFeedback(.success, trigger: hapticTick)

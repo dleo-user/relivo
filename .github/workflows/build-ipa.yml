@@ -60,10 +60,22 @@ jobs:
             echo "::error::$line"
           done || true
 
+      - name: Embed entitlements (ad-hoc signature)
+        run: |
+          # Збірка непідписана, тож права (спільна група застосунку й віджета) додаємо
+          # ad-hoc підписом; Sideloadly потім перепідписує своїм профілем.
+          APP=build/Build/Products/Release-iphoneos/Relivo.app
+          for EXT in "$APP"/PlugIns/*.appex; do
+            codesign --force --sign - --entitlements RelivoWidget/RelivoWidget.entitlements "$EXT"
+          done
+          codesign --force --sign - --entitlements Relivo/Relivo.entitlements "$APP"
+          codesign -d --entitlements - "$APP" || true
+
       - name: Package IPA
         run: |
           APP=build/Build/Products/Release-iphoneos/Relivo.app
           test -d "$APP"
+          ls "$APP/PlugIns" || true
           rm -rf Payload && mkdir Payload
           cp -R "$APP" Payload/
           zip -qry Relivo.ipa Payload

@@ -85,13 +85,13 @@ struct RelativeBirthday: Identifiable {
 extension FamilyRole {
     static func grandparentLabel(gender: Gender, side: Gender) -> String {
         let base: String = switch gender {
-        case .male: "Дідусь"
-        case .female: "Бабуся"
-        case .unspecified: "Бабуся / дідусь"
+        case .male: L("Дідусь")
+        case .female: L("Бабуся")
+        case .unspecified: L("Бабуся / дідусь")
         }
         switch side {
-        case .female: return "\(base) по мамі"
-        case .male: return "\(base) по татові"
+        case .female: return L("%@ по мамі", base)
+        case .male: return L("%@ по татові", base)
         case .unspecified: return base
         }
     }

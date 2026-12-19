@@ -164,7 +164,7 @@ enum FamilyTreeLayout {
         }
         if current.isEmpty && !hideEmpty {
             let p = CGPoint(x: x, y: 0)
-            let slot = EmptySlot(anchor: focus, role: .partner, gender: .unspecified, title: "Партнер")
+            let slot = EmptySlot(anchor: focus, role: .partner, gender: .unspecified, title: L("Партнер"))
             if addNode(slot.id, .empty(slot), at: p) {
                 addLine(.straight, from: avatar(previous), to: avatar(p), dashed: true)
                 previous = p
@@ -194,7 +194,7 @@ enum FamilyTreeLayout {
         }
         if !hideEmpty {
             let p = CGPoint(x: sx, y: 0)
-            let slot = EmptySlot(anchor: focus, role: .sibling, gender: .unspecified, title: "Брат / сестра")
+            let slot = EmptySlot(anchor: focus, role: .sibling, gender: .unspecified, title: L("Брат / сестра"))
             if addNode(slot.id, .empty(slot), at: p) {
                 rowChildren.append(Point(at: p, dashed: true))
             }
@@ -222,7 +222,7 @@ enum FamilyTreeLayout {
                 } else {
                     let slot = EmptySlot(
                         anchor: parent, role: .parent, gender: entry.gender,
-                        title: entry.gender == .female ? "Бабуся" : "Дідусь"
+                        title: entry.gender == .female ? L("Бабуся") : L("Дідусь")
                     )
                     if addNode(slot.id, .empty(slot), at: p) {
                         points.append(Point(at: p, dashed: true))
@@ -249,7 +249,7 @@ enum FamilyTreeLayout {
             } else {
                 let slot = EmptySlot(
                     anchor: focus, role: .parent, gender: entry.gender,
-                    title: entry.gender == .female ? "Мама" : "Тато"
+                    title: entry.gender == .female ? L("Мама") : L("Тато")
                 )
                 if addNode(slot.id, .empty(slot), at: p) {
                     parentPoints.append(Point(at: p, dashed: true))
@@ -273,7 +273,7 @@ enum FamilyTreeLayout {
                     kidPoints.append(Point(at: p, dashed: false))
                 }
             } else {
-                let slot = EmptySlot(anchor: focus, role: .child, gender: .unspecified, title: "Дитина")
+                let slot = EmptySlot(anchor: focus, role: .child, gender: .unspecified, title: L("Дитина"))
                 if addNode(slot.id, .empty(slot), at: p) {
                     kidPoints.append(Point(at: p, dashed: true))
                 }
@@ -289,14 +289,14 @@ enum FamilyTreeLayout {
         if !hideEmpty { otherEntries.append(nil) }
         if !otherEntries.isEmpty {
             let rowY = CGFloat(kidPoints.isEmpty ? 1 : 2) * rowGap
-            _ = addNode("caption-others", .caption("Інші родичі"), at: CGPoint(x: 0, y: rowY - 80))
+            _ = addNode("caption-others", .caption(L("Інші родичі")), at: CGPoint(x: 0, y: rowY - 80))
             for (index, relation) in otherEntries.enumerated() {
                 let ox = (CGFloat(index) - CGFloat(otherEntries.count - 1) / 2) * step
                 let p = CGPoint(x: ox, y: rowY + 20)
                 if let relation {
                     _ = addNode(personID(relation.other), .person(relation.other, label: relation.label, anchor: focus), at: p)
                 } else {
-                    let slot = EmptySlot(anchor: focus, role: .other, gender: .unspecified, title: "Інший родич")
+                    let slot = EmptySlot(anchor: focus, role: .other, gender: .unspecified, title: L("Інший родич"))
                     _ = addNode(slot.id, .empty(slot), at: p)
                 }
             }

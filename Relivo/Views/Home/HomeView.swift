@@ -8,6 +8,58 @@ struct DueItem: Identifiable {
     var id: UUID { contact.id }
 }
 
+/// Яку групу показують плитки вгорі «Сьогодні».
+enum DueFilter: String, Hashable, CaseIterable, Identifiable {
+    case overdue, today, upcoming
+
+    var id: String { rawValue }
+
+    var title: String {
+        switch self {
+        case .overdue: String(localized: "Прострочені")
+        case .today: String(localized: "Сьогодні")
+        case .upcoming: String(localized: "Найближчі")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .overdue: "exclamationmark.circle.fill"
+        case .today: "sun.max.fill"
+        case .upcoming: "calendar"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .overdue: .red
+        case .today: .orange
+        case .upcoming: Brand.royal
+        }
+    }
+
+    func contains(_ item: DueItem) -> Bool {
+        switch self {
+        case .overdue: item.daysLeft < 0
+        case .today: item.daysLeft == 0
+        case .upcoming: item.daysLeft > 0 && item.daysLeft <= HomeView.upcomingWindow
+        }
+    }
+
+    /// Усі контакти з терміном зв'язку, найтерміновіші спершу.
+    static func dueItems(_ contacts: [Contact], now: Date, calendar: Calendar = .current) -> [DueItem] {
+        contacts
+            .compactMap { contact -> DueItem? in
+                guard let days = contact.daysUntilDue(from: now, calendar: calendar) else { return nil }
+                return DueItem(contact: contact, daysLeft: days)
+            }
+            .sorted {
+                if $0.daysLeft != $1.daysLeft { return $0.daysLeft < $1.daysLeft }
+                return $0.contact.displayName.localizedStandardCompare($1.contact.displayName) == .orderedAscending
+            }
+    }
+}
+
 struct HomeView: View {
     /// Скільки днів уперед показувати в «Найближчі».
     static let upcomingWindow = 7
@@ -32,9 +84,9 @@ struct HomeView: View {
 
     var body: some View {
         let items = dueItems
-        let overdue = items.filter { $0.daysLeft < 0 }
-        let today = items.filter { $0.daysLeft == 0 }
-        let upcoming = items.filter { $0.daysLeft > 0 && $0.daysLeft <= Self.upcomingWindow }
+        let overdue = items.filter(DueFilter.overdue.contains)
+        let today = items.filter(DueFilter.today.contains)
+        let upcoming = items.filter(DueFilter.upcoming.contains)
         let events = eventItems
 
         NavigationStack {
@@ -103,6 +155,9 @@ struct HomeView: View {
                 ContactDetailView(contact: contact)
                     .navigationTransition(.zoom(sourceID: contact.id, in: zoom))
             }
+            .navigationDestination(for: DueFilter.self) { filter in
+                DueListView(filter: filter)
+            }
             .navigationDestination(for: FamilyTreeRoute.self) { route in
                 FamilyTreeView(root: route.contact)
             }
@@ -128,16 +183,7 @@ struct HomeView: View {
     // MARK: - Data
 
     private var dueItems: [DueItem] {
-        let calendar = Calendar.current
-        return contacts
-            .compactMap { contact -> DueItem? in
-                guard let days = contact.daysUntilDue(from: now, calendar: calendar) else { return nil }
-                return DueItem(contact: contact, daysLeft: days)
-            }
-            .sorted {
-                if $0.daysLeft != $1.daysLeft { return $0.daysLeft < $1.daysLeft }
-                return $0.contact.displayName.localizedStandardCompare($1.contact.displayName) == .orderedAscending
-            }
+        DueFilter.dueItems(contacts, now: now)
     }
 
     private var eventItems: [EventItem] {
@@ -146,8 +192,8 @@ struct HomeView: View {
 
     /// Підказка, коли всі на зв'язку: хто наступний і коли.
     private func caughtUpText(next: DueItem?) -> String {
-        guard let next else { return "Усі на зв'язку. Можна просто відпочити." }
-        return "Усі на зв'язку. Наступний контакт: \(next.contact.displayName), \(RelativeDay.phrase(next.daysLeft))."
+        guard let next else { return L("Усі на зв'язку. Можна просто відпочити.") }
+        return L("Усі на зв'язку. Наступний контакт: %@, %@.", next.contact.displayName, RelativeDay.phrase(next.daysLeft))
     }
 
     // MARK: - Sections
@@ -176,9 +222,9 @@ struct HomeView: View {
                             Label("Відкласти", systemImage: "clock.arrow.circlepath")
                         }
                         .tint(.orange)
-                        if let url = PhoneLinks.call(item.contact.phone) {
+                        if PhoneLinks.call(item.contact.phone) != nil {
                             Button {
-                                openURL(url)
+                                CallTracker.shared.call(item.contact, openURL: openURL)
                             } label: {
                                 Label("Подзвонити", systemImage: "phone.fill")
                             }
@@ -230,7 +276,7 @@ struct SectionHeader: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: symbol).foregroundStyle(tint)
-            Text(title)
+            Text(L(title))
             Spacer()
             Text("\(count)")
                 .contentTransition(.numericText(value: Double(count)))
@@ -256,21 +302,33 @@ struct SummaryHeader: View {
             : AnyLayout(HStackLayout(spacing: 10))
         GlassEffectContainer(spacing: 10) {
             layout {
-                StatTile(value: overdue, title: "Прострочені", symbol: "exclamationmark.circle.fill", tint: .red)
-                StatTile(value: today, title: "Сьогодні", symbol: "sun.max.fill", tint: .orange)
-                StatTile(value: upcoming, title: "Найближчі", symbol: "calendar", tint: Brand.royal)
+                StatTile(value: overdue, filter: .overdue)
+                StatTile(value: today, filter: .today)
+                StatTile(value: upcoming, filter: .upcoming)
             }
         }
     }
 }
 
+/// Плитка з кількістю; натискання відкриває список цих людей.
 struct StatTile: View {
     let value: Int
-    let title: String
-    let symbol: String
-    let tint: Color
+    let filter: DueFilter
+
+    private var title: String { filter.title }
+    private var symbol: String { filter.symbol }
+    private var tint: Color { filter.tint }
 
     var body: some View {
+        NavigationLink(value: filter) {
+            content
+        }
+        .buttonStyle(.plain)
+        .glassEffect(.regular.tint(tint.opacity(0.10)).interactive(), in: .rect(cornerRadius: 22))
+        .accessibilityHint(Text("Показати список"))
+    }
+
+    private var content: some View {
         VStack(alignment: .leading, spacing: 4) {
             Image(systemName: symbol)
                 .font(.headline)
@@ -288,8 +346,69 @@ struct StatTile: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(14)
-        .glassEffect(.regular.tint(tint.opacity(0.10)), in: .rect(cornerRadius: 22))
+        .contentShape(.rect(cornerRadius: 22))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// Список людей з однієї плитки: прострочені, сьогодні або найближчі.
+struct DueListView: View {
+    @Environment(\.modelContext) private var context
+    @Query(filter: #Predicate<Contact> { $0.isFullContact == true }) private var contacts: [Contact]
+    let filter: DueFilter
+    @State private var hapticTick = 0
+
+    var body: some View {
+        let items = DueFilter.dueItems(contacts, now: .now).filter(filter.contains)
+        List {
+            if items.isEmpty {
+                ContentUnavailableView {
+                    Label(emptyTitle, systemImage: "checkmark.seal.fill")
+                        .symbolRenderingMode(.multicolor)
+                } description: {
+                    Text(emptyText)
+                }
+                .listRowBackground(Color.clear)
+            }
+            ForEach(items) { item in
+                NavigationLink(value: item.contact) {
+                    DueRow(item: item)
+                }
+                .swipeActions(edge: .leading, allowsFullSwipe: true) {
+                    Button {
+                        withAnimation(.spring(duration: 0.4)) {
+                            item.contact.logInteraction(item.contact.defaultInteractionKind, in: context)
+                        }
+                        try? context.save()
+                        hapticTick += 1
+                    } label: {
+                        Label("Зв'язався", systemImage: "checkmark.circle.fill")
+                    }
+                    .tint(.green)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .background(BrandBackground())
+        .animation(.spring(duration: 0.4), value: items.map(\.id))
+        .navigationTitle(filter.title)
+        .sensoryFeedback(.success, trigger: hapticTick)
+    }
+
+    private var emptyTitle: String {
+        switch filter {
+        case .overdue: String(localized: "Немає прострочених")
+        case .today: String(localized: "На сьогодні нікого")
+        case .upcoming: String(localized: "Найближчий тиждень вільний")
+        }
+    }
+
+    private var emptyText: String {
+        switch filter {
+        case .overdue: String(localized: "Ви з усіма на зв'язку вчасно.")
+        case .today: String(localized: "Сьогодні нікому не треба писати.")
+        case .upcoming: String(localized: "У найближчі 7 днів нікому не треба писати.")
+        }
     }
 }
 
@@ -298,9 +417,9 @@ struct DueRow: View {
 
     private var statusText: String {
         switch item.daysLeft {
-        case ..<0: "Прострочено на \(RelativeDay.span(-item.daysLeft))"
-        case 0: "Варто зв'язатися сьогодні"
-        default: "Зв'язатися \(RelativeDay.phrase(item.daysLeft))"
+        case ..<0: L("Прострочено на %@", RelativeDay.span(-item.daysLeft))
+        case 0: L("Варто зв'язатися сьогодні")
+        default: L("Зв'язатися %@", RelativeDay.phrase(item.daysLeft))
         }
     }
 
@@ -313,7 +432,7 @@ struct DueRow: View {
     }
 
     private var lastText: String {
-        guard let last = item.contact.lastInteraction else { return "Ще не записано жодної розмови" }
+        guard let last = item.contact.lastInteraction else { return L("Ще не записано жодної розмови") }
         let days = RelativeDay.daysBetween(last.date, .now)
         return "\(last.kind.title) · \(RelativeDay.phrase(-days))"
     }
@@ -347,7 +466,7 @@ struct EventRow: View {
         var parts = [item.ownerTitle, item.whenText]
         if item.relationLabel != nil { parts.insert(item.contact.displayName, at: 1) }
         if item.date.kind == .birthday, let age = item.date.turningAge(on: item.on) {
-            parts.append("виповнюється \(Plural.years(age))")
+            parts.append(L("виповнюється %@", Plural.years(age)))
         }
         return parts.joined(separator: " · ")
     }
@@ -387,8 +506,8 @@ struct ContactQuickMenu: View {
             Button("На 3 дні") { onSnooze(3) }
             Button("На тиждень") { onSnooze(7) }
         }
-        if let url = PhoneLinks.call(contact.phone) {
-            Button("Подзвонити", systemImage: "phone.fill") { openURL(url) }
+        if PhoneLinks.call(contact.phone) != nil {
+            Button("Подзвонити", systemImage: "phone.fill") { CallTracker.shared.call(contact, openURL: openURL) }
         }
     }
 }

@@ -30,6 +30,7 @@ struct RootView: View {
     @Environment(\.modelContext) private var context
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage(AppAppearance.storageKey) private var appearance: AppAppearance = .system
+    @State private var calls = CallTracker.shared
 
     var body: some View {
         TabView {
@@ -57,13 +58,42 @@ struct RootView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             // Після повернення в застосунок і перед виходом перераховуємо сповіщення.
-            if phase == .active { appearance.apply() }
+            if phase == .active {
+                appearance.apply()
+                calls.returnedToApp()
+            }
+            if phase == .background { calls.movedToBackground() }
             if phase == .active || phase == .background {
                 NotificationScheduler.shared.scheduleRefresh(container: context.container, delay: .zero)
             }
         }
+        .sheet(item: $calls.summary) { call in
+            CallSummaryHost(call: call)
+        }
         .onReceive(NotificationCenter.default.publisher(for: ModelContext.didSave)) { _ in
             NotificationScheduler.shared.scheduleRefresh(container: context.container)
+        }
+    }
+}
+
+
+/// Шукає контакт за id і показує аркуш підсумку дзвінка.
+private struct CallSummaryHost: View {
+    @Environment(\.dismiss) private var dismiss
+    @Query private var matches: [Contact]
+    let call: CallTracker.PendingCall
+
+    init(call: CallTracker.PendingCall) {
+        self.call = call
+        let id = call.contactID
+        _matches = Query(filter: #Predicate<Contact> { $0.id == id })
+    }
+
+    var body: some View {
+        if let contact = matches.first {
+            LogInteractionSheet(callSummaryFor: contact, startedAt: call.startedAt)
+        } else {
+            Color.clear.onAppear { dismiss() }
         }
     }
 }

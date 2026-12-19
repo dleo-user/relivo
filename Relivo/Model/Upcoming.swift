@@ -16,7 +16,7 @@ struct EventItem: Identifiable {
     /// «сьогодні, 15 грудня», «через 3 дні, 12–15 березня» або «триває до 15 березня».
     var whenText: String {
         if date.isOngoing(start: on) {
-            return "триває до \(date.endDate(from: on).dayMonth)"
+            return L("триває до %@", date.endDate(from: on).dayMonth)
         }
         return "\(RelativeDay.phrase(daysLeft)), \(date.dateText(from: on))"
     }
