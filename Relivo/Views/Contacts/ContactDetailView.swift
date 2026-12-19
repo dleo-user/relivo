@@ -145,8 +145,10 @@ struct ContactDetailView: View {
                 QuickActionButton(title: "Записати", symbol: "square.and.pencil", tint: Brand.indigo) {
                     showLog = true
                 }
-                if let url = PhoneLinks.call(contact.phone) {
-                    QuickActionButton(title: "Дзвінок", symbol: "phone.fill", tint: .blue) { openURL(url) }
+                if PhoneLinks.call(contact.phone) != nil {
+                    QuickActionButton(title: "Дзвінок", symbol: "phone.fill", tint: .blue) {
+                        CallTracker.shared.call(contact, openURL: openURL)
+                    }
                 }
                 if let url = writeURL {
                     QuickActionButton(title: "Написати", symbol: "paperplane.fill", tint: Brand.blue) { openURL(url) }
@@ -305,7 +307,10 @@ struct ContactDetailView: View {
         VStack(alignment: .leading, spacing: 12) {
             CardTitle("Контакти", symbol: "person.text.rectangle.fill")
             if !contact.phone.isEmpty {
-                LinkRow(label: "Телефон", value: contact.phone, url: PhoneLinks.call(contact.phone))
+                LabelValueLayout(label: "Телефон") {
+                    Button(contact.phone) { CallTracker.shared.call(contact, openURL: openURL) }
+                        .foregroundStyle(Brand.royal)
+                }
             }
             if !contact.email.isEmpty {
                 LinkRow(label: "Email", value: contact.email, url: PhoneLinks.email(contact.email))

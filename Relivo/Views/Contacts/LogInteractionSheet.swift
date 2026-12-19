@@ -11,14 +11,42 @@ struct LogInteractionSheet: View {
     @State private var date = Date()
     @State private var note = ""
 
+    /// Аркуш після дзвінка з Relivo: питає підсумок розмови.
+    var isCallSummary = false
+    /// Коли почався дзвінок (для запису).
+    var callStartedAt: Date?
+
     init(contact: Contact) {
         self.contact = contact
         _kind = State(initialValue: contact.defaultInteractionKind)
     }
 
+    init(callSummaryFor contact: Contact, startedAt: Date) {
+        self.contact = contact
+        self.isCallSummary = true
+        self.callStartedAt = startedAt
+        _kind = State(initialValue: .call)
+        _date = State(initialValue: startedAt)
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                if isCallSummary {
+                    Section {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Label("Як пройшла розмова?", systemImage: "phone.connection.fill")
+                                .font(.headline)
+                                .foregroundStyle(.green)
+                            Text("Запишіть коротко, про що говорили, щоб наступного разу пам'ятати.")
+                                .font(.subheadline)
+                                .foregroundStyle(.secondary)
+                        }
+                        .listRowBackground(Color.clear)
+                        .listRowInsets(EdgeInsets(top: 4, leading: 4, bottom: 0, trailing: 4))
+                    }
+                }
+
                 Section {
                     HStack(spacing: 8) {
                         ForEach(InteractionKind.allCases) { option in
@@ -34,8 +62,19 @@ struct LogInteractionSheet: View {
 
                 Section {
                     DatePicker("Коли", selection: $date, in: ...Date.now, displayedComponents: [.date, .hourAndMinute])
-                    TextField("Про що говорили?", text: $note, axis: .vertical)
+                    TextField(isCallSummary ? "Підсумок: про що домовилися, що важливо" : "Про що говорили?", text: $note, axis: .vertical)
                         .lineLimit(3...8)
+                }
+
+                if isCallSummary {
+                    Section {
+                        Button("Не додзвонився", systemImage: "phone.down.fill", role: .destructive) {
+                            Haptics.tap()
+                            dismiss()
+                        }
+                    } footer: {
+                        Text("Нічого не запишеться. Relivo питає про підсумок після кожного дзвінка, зробленого із застосунку.")
+                    }
                 }
             }
             .scrollContentBackground(.hidden)
