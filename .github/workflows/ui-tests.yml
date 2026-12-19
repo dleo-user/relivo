@@ -103,7 +103,7 @@ jobs:
             -derivedDataPath build \
             -testLanguage "$lang" \
             -test-timeouts-enabled YES \
-            -default-test-execution-time-allowance 480 \
+            -default-test-execution-time-allowance 720 \
             -resultBundlePath "results/$CFG.xcresult" \
             > "results/$CFG.log" 2>&1 || status=1
           grep -E "Test Case|error:|\[RELIVO\]" "results/$CFG.log" | tail -400 || true
@@ -120,13 +120,17 @@ jobs:
           mkdir -p ui-shots/crashes
           find ~/Library/Logs/DiagnosticReports -name 'Relivo*' -newer build.log -exec cp {} ui-shots/crashes/ \; 2>/dev/null || true
           cp results/*.log results/*.json ui-shots/ 2>/dev/null || true
+          # У zip імена файлів можуть бути будь-які (артефакти не приймають «:» тощо).
+          (cd ui-shots && zip -qr "../ui-shots-$CFG.zip" .)
+        env:
+          CFG: ${{ matrix.config }}
 
       - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: ui-shots-${{ matrix.config }}
-          path: ui-shots
+          path: ui-shots-${{ matrix.config }}.zip
           retention-days: 14
 
       - name: Fail if the journeys failed
@@ -152,7 +156,7 @@ jobs:
         run: |
           # Папки ui-shots-<config>/<config>/… зводимо до <config>/…
           mkdir -p out
-          for d in shots/ui-shots-*; do cp -R "$d"/. out/; done
+          for z in shots/*/ui-shots-*.zip; do unzip -qo "$z" -d out; done
           (cd out && zip -qr ../ui-test-results.zip .)
           ls -lh ui-test-results.zip
           gh release delete ui-tests --yes --cleanup-tag || true

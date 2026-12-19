@@ -425,7 +425,10 @@ struct ContactEditorView: View {
                         }
                     }
                 } label: {
+                    // На всю ширину рядка: інакше меню відкривалося лише торканням самого тексту.
                     Label("Додати месенджер", systemImage: "plus.circle.fill")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(.rect)
                 }
             }
         } header: {

@@ -313,7 +313,7 @@ final class UserJourneyTests: RelivoUITestCase {
         // Вимкнути демо
         tapTab("Сьогодні")
         tap("Налаштування")
-        toggle("Демо-контакти")
+        toggle("Демо-контакти", expectChange: false)
         snap("remove-demo-confirm")
         tap("Прибрати демо-контакти")
         sleep(1)

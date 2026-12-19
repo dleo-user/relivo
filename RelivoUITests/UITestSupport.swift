@@ -230,7 +230,7 @@ class RelivoUITestCase: XCTestCase {
     /// Перемикає тумблер з підписом `key`; перевіряє, що значення змінилося.
     @MainActor
     @discardableResult
-    func toggle(_ key: String) -> Bool {
+    func toggle(_ key: String, expectChange: Bool = true) -> Bool {
         let sw = app.switches.matching(NSPredicate(format: "label == %@", t(key))).firstMatch
         guard sw.waitForExistence(timeout: 5) else {
             fail("немає тумблера «\(t(key))»")
@@ -240,6 +240,11 @@ class RelivoUITestCase: XCTestCase {
         let before = sw.value as? String
         let inner = sw.switches.firstMatch
         if inner.exists && inner.isHittable { inner.tap() } else { sw.tap() }
+        if !expectChange {
+            // Напр. вимкнення демо спершу питає підтвердження, значення ще не змінюється.
+            log("  тумблер «\(t(key))» натиснуто")
+            return true
+        }
         if (sw.value as? String) == before {
             // Подекуди торкання підпису не перемикає: тиснемо на сам перемикач праворуч.
             sw.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5)).tap()
@@ -267,11 +272,17 @@ class RelivoUITestCase: XCTestCase {
 
     // MARK: - Скріншоти й журнал
 
+    /// Ім'я файлу без символів, які не приймають артефакти GitHub і Windows.
+    static func safeFileName(_ text: String) -> String {
+        let bad = CharacterSet(charactersIn: "/\\:\"<>|*?\r\n")
+        return String(text.unicodeScalars.map { bad.contains($0) ? "-" : Character($0) })
+    }
+
     @MainActor
     func snap(_ title: String) {
         shotIndex += 1
         let screenshot = XCUIScreen.main.screenshot()
-        let safe = title.replacingOccurrences(of: "/", with: "-")
+        let safe = Self.safeFileName(title)
         let fileName = String(format: "%@-%02d-%@", testName, shotIndex, safe)
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "\(Self.config)/\(fileName)"
@@ -306,7 +317,7 @@ class RelivoUITestCase: XCTestCase {
         treeDumps += 1
         guard treeDumps <= 4 else { return }
         guard let dir = Self.outDir?.appendingPathComponent(Self.config, isDirectory: true) else { return }
-        let safe = reason.prefix(40).replacingOccurrences(of: "/", with: "-")
+        let safe = Self.safeFileName(String(reason.prefix(40)))
         let file = dir.appendingPathComponent("\(testName)-tree-\(safe).txt")
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         try? app.debugDescription.data(using: .utf8)?.write(to: file)
