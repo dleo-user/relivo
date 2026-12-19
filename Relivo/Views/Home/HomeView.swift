@@ -385,7 +385,7 @@ struct DueRow: View {
     private var lastText: String {
         guard let last = item.contact.lastInteraction else { return L("Ще не записано жодної розмови") }
         let days = RelativeDay.daysBetween(last.date, .now)
-        return "\(last.kind.title) · \(RelativeDay.phrase(-days))"
+        return "\(last.title) · \(RelativeDay.phrase(-days))"
     }
 
     var body: some View {

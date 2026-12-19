@@ -89,8 +89,8 @@ extension Contact {
     }
 
     @discardableResult
-    func logInteraction(_ kind: InteractionKind, date: Date = .now, note: String = "", in context: ModelContext) -> Interaction {
-        let interaction = Interaction(date: date, kindRaw: kind.rawValue, note: note)
+    func logInteraction(_ kind: InteractionKind, channel: MessageChannel? = nil, date: Date = .now, note: String = "", in context: ModelContext) -> Interaction {
+        let interaction = Interaction(date: date, kindRaw: InteractionKind.raw(kind, channel: channel), note: note)
         context.insert(interaction)
         interactions.append(interaction)
         snoozedUntil = nil
@@ -144,9 +144,34 @@ struct FamilyRelation: Identifiable {
 // MARK: - Interaction
 
 extension Interaction {
+    /// Тип зберігається як `message` або `message:telegram` (з каналом), тож схему даних міняти не треба.
     var kind: InteractionKind {
-        get { InteractionKind(rawValue: kindRaw) ?? .other }
-        set { kindRaw = newValue.rawValue }
+        get { InteractionKind(rawValue: kindParts.kind) ?? .other }
+        set { kindRaw = InteractionKind.raw(newValue, channel: channel) }
+    }
+
+    /// Через що саме: месенджер або SMS.
+    var channel: MessageChannel? {
+        get { kindParts.channel.flatMap(MessageChannel.init(rawValue:)) }
+        set { kindRaw = InteractionKind.raw(kind, channel: newValue) }
+    }
+
+    /// «Повідомлення · Telegram» або просто «Зустріч».
+    var title: String {
+        guard let channel else { return kind.title }
+        return "\(kind.title) · \(channel.title)"
+    }
+
+    private var kindParts: (kind: String, channel: String?) {
+        let parts = kindRaw.split(separator: ":", maxSplits: 1).map(String.init)
+        return (parts.first ?? kindRaw, parts.count > 1 ? parts[1] : nil)
+    }
+}
+
+extension InteractionKind {
+    static func raw(_ kind: InteractionKind, channel: MessageChannel?) -> String {
+        guard let channel else { return kind.rawValue }
+        return "\(kind.rawValue):\(channel.rawValue)"
     }
 }
 

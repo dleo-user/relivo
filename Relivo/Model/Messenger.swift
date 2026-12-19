@@ -32,7 +32,10 @@ enum Messenger: String, CaseIterable, Identifiable, Sendable {
         }
     }
 
-    /// Знак усередині логотипа.
+    /// Назва логотипа в Assets.xcassets.
+    var assetName: String { "Messenger-\(rawValue)" }
+
+    /// Запасний знак, якщо логотип не вдалося намалювати.
     var glyph: String {
         switch self {
         case .telegram: "paperplane.fill"
@@ -108,44 +111,33 @@ extension Messenger {
     }
 }
 
-/// Кругла емблема месенджера у фірмовому кольорі.
+/// Через що написали: один із месенджерів або SMS.
+enum MessageChannel: String, CaseIterable, Identifiable, Sendable {
+    case telegram, whatsapp, viber, sms
+
+    var id: String { rawValue }
+
+    init(_ messenger: Messenger) {
+        self = MessageChannel(rawValue: messenger.rawValue) ?? .sms
+    }
+
+    var messenger: Messenger? { Messenger(rawValue: rawValue) }
+
+    var title: String { messenger?.title ?? "SMS" }
+}
+
+/// Фірмовий логотип месенджера (з папки логотипів користувача).
 struct MessengerLogo: View {
     let messenger: Messenger
     var size: CGFloat = 28
 
     var body: some View {
-        ZStack {
-            Circle().fill(messenger.color.gradient)
-            switch messenger {
-            case .telegram:
-                Image(systemName: "paperplane.fill")
-                    .font(.system(size: size * 0.46, weight: .bold))
-                    .foregroundStyle(.white)
-                    .offset(x: -size * 0.03, y: size * 0.02)
-            case .whatsapp:
-                Image(systemName: "bubble.left.fill")
-                    .font(.system(size: size * 0.6, weight: .regular))
-                    .foregroundStyle(.white)
-                    .overlay {
-                        Image(systemName: "phone.fill")
-                            .font(.system(size: size * 0.26, weight: .bold))
-                            .foregroundStyle(messenger.color)
-                            .offset(y: -size * 0.03)
-                    }
-            case .viber:
-                Image(systemName: "message.fill")
-                    .font(.system(size: size * 0.58, weight: .regular))
-                    .foregroundStyle(.white)
-                    .overlay {
-                        Image(systemName: "phone.fill")
-                            .font(.system(size: size * 0.24, weight: .bold))
-                            .foregroundStyle(messenger.color)
-                            .offset(y: -size * 0.03)
-                    }
-            }
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        Image(messenger.assetName)
+            .resizable()
+            .renderingMode(.original)
+            .scaledToFit()
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 
     /// Кольорова картинка для меню: системні меню інакше перефарбовують іконки в один колір.
@@ -157,5 +149,23 @@ struct MessengerLogo: View {
             return Image(uiImage: image.withRenderingMode(.alwaysOriginal))
         }
         return Image(systemName: messenger.glyph)
+    }
+}
+
+/// Логотип каналу: месенджер або значок SMS.
+struct ChannelLogo: View {
+    let channel: MessageChannel
+    var size: CGFloat = 28
+
+    var body: some View {
+        if let messenger = channel.messenger {
+            MessengerLogo(messenger: messenger, size: size)
+        } else {
+            Image(systemName: "message.fill")
+                .font(.system(size: size * 0.8))
+                .foregroundStyle(.green)
+                .frame(width: size, height: size)
+                .accessibilityHidden(true)
+        }
     }
 }
