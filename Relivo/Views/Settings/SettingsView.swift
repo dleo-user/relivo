@@ -31,6 +31,7 @@ struct SettingsView: View {
     @State private var pendingImport: Backup.File?
     @State private var backupMessage: BackupMessage?
     @State private var backupTick = 0
+    @State private var widgetDiagnostics = ""
 
     private var hasDemo: Bool { !demoContacts.isEmpty || !demoTags.isEmpty }
 
@@ -150,9 +151,24 @@ struct SettingsView: View {
 
                 Section("Про застосунок") {
                     LabeledContent("Версія", value: appVersion)
+                    DisclosureGroup("Перевірка віджета") {
+                        Text(widgetDiagnostics)
+                            .font(.caption.monospaced())
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                        Button("Оновити віджет", systemImage: "arrow.clockwise") {
+                            WidgetSync.update(context: context)
+                            widgetDiagnostics = SharedStore.diagnostics
+                            Haptics.tap()
+                        }
+                    }
                 }
             }
             .navigationTitle("Налаштування")
+            .onAppear {
+                WidgetSync.update(context: context)
+                widgetDiagnostics = SharedStore.diagnostics
+            }
             .onChange(of: appearance) { _, value in value.apply() }
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
