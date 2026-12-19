@@ -1,5 +1,6 @@
 import SwiftUI
 import SwiftData
+import UIKit
 
 struct ContactDetailView: View {
     @Environment(\.modelContext) private var context
@@ -153,7 +154,7 @@ struct ContactDetailView: View {
                 if let url = writeURL {
                     // Натискання відкриває головний месенджер, утримання — список усіх.
                     QuickActionMenuButton(title: "Написати", symbol: "paperplane.fill", tint: Brand.blue) {
-                        writeMenu
+                        makeWriteMenu()
                     } primaryAction: {
                         openURL(url)
                     }
@@ -168,46 +169,35 @@ struct ContactDetailView: View {
         return PhoneLinks.sms(contact.phone)
     }
 
-    /// Утримання «Написати»: усі месенджери з логотипами.
-    @ViewBuilder
-    private var writeMenu: some View {
+    /// Утримання «Написати»: усі месенджери з логотипами (нативне меню iOS).
+    private func makeWriteMenu() -> UIMenu {
         let messengers = contact.messengers
-        Section {
-            ForEach(messengers) { messenger in
-                if let url = messenger.url(for: contact.handle(for: messenger)) {
-                    Button {
-                        openURL(url)
-                    } label: {
-                        Label {
-                            Text(messenger.title)
-                            if messenger == contact.primaryMessenger && messengers.count > 1 {
-                                Text("Головний")
-                            }
-                        } icon: {
-                            MessengerLogo.menuImage(messenger)
-                        }
-                    }
-                }
+        let open = openURL
+        var items: [UIMenuElement] = []
+        for messenger in messengers {
+            guard let url = messenger.url(for: contact.handle(for: messenger)) else { continue }
+            let action = MenuAction.make(title: messenger.title, image: MessengerLogo.menuUIImage(messenger)) { open(url) }
+            if messenger == contact.primaryMessenger && messengers.count > 1 {
+                action.subtitle = L("Головний")
             }
-            if let sms = PhoneLinks.sms(contact.phone) {
-                Button("SMS", systemImage: "message.fill") { openURL(sms) }
-            }
+            items.append(action)
         }
+        if let sms = PhoneLinks.sms(contact.phone) {
+            items.append(MenuAction.make(title: "SMS", image: UIImage(systemName: "message.fill")) { open(sms) })
+        }
+        var sections: [UIMenuElement] = [UIMenu(options: .displayInline, children: items)]
         if messengers.count > 1 {
-            Menu("Головний месенджер", systemImage: "star") {
-                Picker("Головний месенджер", selection: Binding {
-                    contact.primaryMessenger ?? messengers[0]
-                } set: { choice in
-                    contact.setPrimaryMessenger(choice)
+            let current = contact.primaryMessenger ?? messengers[0]
+            let choices = messengers.map { messenger in
+                MenuAction.make(title: messenger.title, state: messenger == current ? .on : .off) {
+                    contact.setPrimaryMessenger(messenger)
                     try? context.save()
                     hapticTick += 1
-                }) {
-                    ForEach(messengers) { messenger in
-                        Text(messenger.title).tag(messenger)
-                    }
                 }
             }
+            sections.append(UIMenu(title: L("Головний месенджер"), image: UIImage(systemName: "star"), children: choices))
         }
+        return UIMenu(children: sections)
     }
 
     // MARK: - Cards
@@ -699,40 +689,109 @@ struct QuickActionButton: View {
 }
 
 /// Та сама кнопка, але з меню: натискання робить головну дію, утримання показує меню.
-/// Звичайний `.contextMenu` на кнопці з інтерактивним «склом» на пристрої не відкривався,
-/// тому тут системне меню з головною дією, без інтерактивного скла.
-struct QuickActionMenuButton<MenuContent: View>: View {
+/// Під капотом звичайна UIButton з `menu`, як у системних застосунках:
+/// утримання дає стандартну вібрацію й анімацію появи меню, а кнопка плавно «притискається».
+struct QuickActionMenuButton: View {
     let title: String
     let symbol: String
     let tint: Color
-    @ViewBuilder let menu: () -> MenuContent
+    let menu: () -> UIMenu
     let primaryAction: () -> Void
     @State private var tapCount = 0
+    @State private var isPressed = false
 
     var body: some View {
-        Menu {
-            menu()
-        } label: {
-            VStack(spacing: 6) {
-                Image(systemName: symbol)
-                    .font(.title3)
-                    .symbolEffect(.bounce, value: tapCount)
-                Text(L(title))
-                    .font(.caption.weight(.semibold))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.7)
-            }
-            .foregroundStyle(tint)
-            .frame(maxWidth: .infinity)
-            .padding(.vertical, 12)
-            .contentShape(.rect(cornerRadius: 20))
-        } primaryAction: {
-            tapCount += 1
-            primaryAction()
+        VStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.title3)
+                .symbolEffect(.bounce, value: tapCount)
+            Text(L(title))
+                .font(.caption.weight(.semibold))
+                .lineLimit(1)
+                .minimumScaleFactor(0.7)
         }
-        .menuIndicator(.hidden)
-        .buttonStyle(.plain)
-        .glassEffect(.regular.tint(tint.opacity(0.12)), in: .rect(cornerRadius: 20))
+        .foregroundStyle(tint)
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 12)
+        .allowsHitTesting(false)
+        .overlay {
+            MenuButtonBridge(menu: menu, primaryAction: {
+                tapCount += 1
+                primaryAction()
+            }, isPressed: $isPressed)
+            .accessibilityLabel(Text(L(title)))
+        }
+        .glassEffect(.regular.tint(tint.opacity(isPressed ? 0.22 : 0.12)), in: .rect(cornerRadius: 20))
+        .scaleEffect(isPressed ? 0.95 : 1)
+        .animation(.spring(response: 0.3, dampingFraction: 0.6), value: isPressed)
+    }
+}
+
+/// Дія для меню UIKit, що виконується на головному потоці.
+@MainActor
+private final class MenuAction {
+    let run: () -> Void
+    init(_ run: @escaping () -> Void) { self.run = run }
+
+    static func make(title: String, image: UIImage? = nil, state: UIMenuElement.State = .off, _ run: @escaping () -> Void) -> UIAction {
+        let box = MenuAction(run)
+        return UIAction(title: title, image: image, state: state) { _ in
+            MainActor.assumeIsolated { box.run() }
+        }
+    }
+}
+
+/// Прозора UIButton поверх кнопки: головна дія за натисканням і нативне меню за утриманням.
+private struct MenuButtonBridge: UIViewRepresentable {
+    let menu: () -> UIMenu
+    let primaryAction: () -> Void
+    @Binding var isPressed: Bool
+
+    func makeCoordinator() -> Coordinator { Coordinator() }
+
+    func makeUIView(context: Context) -> MenuButton {
+        let button = MenuButton(type: .custom)
+        button.backgroundColor = .clear
+        button.showsMenuAsPrimaryAction = false
+        let coordinator = context.coordinator
+        button.addAction(MenuAction.make(title: "") { coordinator.primaryAction?() }, for: .primaryActionTriggered)
+        button.onHighlight = { highlighted in coordinator.onPressed?(highlighted) }
+        return button
+    }
+
+    func updateUIView(_ button: MenuButton, context: Context) {
+        let coordinator = context.coordinator
+        button.menu = menu()
+        coordinator.primaryAction = primaryAction
+        let binding = $isPressed
+        coordinator.onPressed = { pressed in
+            if binding.wrappedValue != pressed { binding.wrappedValue = pressed }
+        }
+    }
+
+    @MainActor
+    final class Coordinator {
+        var primaryAction: (() -> Void)?
+        var onPressed: ((Bool) -> Void)?
+    }
+
+    final class MenuButton: UIButton {
+        var onHighlight: ((Bool) -> Void)?
+        private let feedback = UIImpactFeedbackGenerator(style: .medium)
+
+        override var isHighlighted: Bool {
+            didSet {
+                guard isHighlighted != oldValue else { return }
+                if isHighlighted { feedback.prepare() }
+                onHighlight?(isHighlighted)
+            }
+        }
+
+        override func contextMenuInteraction(_ interaction: UIContextMenuInteraction, willDisplayMenuFor configuration: UIContextMenuConfiguration, animator: (any UIContextMenuInteractionAnimating)?) {
+            super.contextMenuInteraction(interaction, willDisplayMenuFor: configuration, animator: animator)
+            feedback.impactOccurred()
+            onHighlight?(false)
+        }
     }
 }
 
