@@ -171,8 +171,9 @@ class RelivoUITestCase: XCTestCase {
     func scrollIntoView(_ element: XCUIElement, maxSwipes: Int = 8) {
         var swipes = 0
         while (!element.exists || !element.isHittable) && swipes < maxSwipes {
-            let scrollable = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch
-                : (app.scrollViews.firstMatch.exists ? app.scrollViews.firstMatch : app)
+            let root: XCUIElement = app
+            let scrollable: XCUIElement = root.collectionViews.firstMatch.exists ? root.collectionViews.firstMatch
+                : (root.scrollViews.firstMatch.exists ? root.scrollViews.firstMatch : root)
             scrollable.swipeUp(velocity: .slow)
             swipes += 1
         }
