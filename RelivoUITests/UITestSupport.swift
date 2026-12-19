@@ -175,14 +175,13 @@ class RelivoUITestCase: XCTestCase {
         return tap(key)
     }
 
-    /// Ховає клавіатуру, якщо вона відкрита (у цифровій немає кнопки «Готово»).
+    /// Гортає форму, поки елемент не вийде з-під клавіатури.
     @MainActor
-    func hideKeyboard() {
-        guard app.keyboards.firstMatch.exists else { return }
-        let title = app.navigationBars.firstMatch
-        if title.exists { title.tap() }
-        if app.keyboards.firstMatch.exists {
-            app.collectionViews.firstMatch.swipeDown(velocity: .slow)
+    func liftAboveKeyboard(_ element: XCUIElement) {
+        for _ in 0..<5 {
+            let keyboard = app.keyboards.firstMatch
+            guard keyboard.exists, element.exists, element.frame.maxY > keyboard.frame.minY - 8 else { return }
+            app.collectionViews.firstMatch.swipeUp(velocity: .slow)
         }
     }
 
@@ -237,6 +236,7 @@ class RelivoUITestCase: XCTestCase {
             return false
         }
         scrollIntoView(sw)
+        liftAboveKeyboard(sw)
         let before = sw.value as? String
         let inner = sw.switches.firstMatch
         if inner.exists && inner.isHittable { inner.tap() } else { sw.tap() }
@@ -277,8 +277,14 @@ class RelivoUITestCase: XCTestCase {
     func goBack() {
         let system = app.navigationBars.buttons["BackButton"]
         if system.exists {
-            if !system.isHittable { tapOutside() }
+            let screen = app.navigationBars.firstMatch.identifier
             system.tap()
+            // Перше торкання могло лише закрити відкрите меню: тоді тиснемо ще раз.
+            sleep(1)
+            if system.exists && app.navigationBars[screen].exists {
+                system.tap()
+                sleep(1)
+            }
             log("  назад")
             return
         }

@@ -65,10 +65,13 @@ final class UserJourneyTests: RelivoUITestCase {
         typeInto(app.textFields[t("Телефон")], "+380671234567", what: "Телефон")
 
         // Месенджер Telegram
-        hideKeyboard()
         if scrollToFind(button("Додати месенджер"), "кнопка «Додати месенджер»") {
+            liftAboveKeyboard(button("Додати месенджер"))
             button("Додати месенджер").tap()
-            if !el("Telegram").waitForExistence(timeout: 2) { button("Додати месенджер").tap() }
+            if !el("Telegram").waitForExistence(timeout: 3) {
+                liftAboveKeyboard(button("Додати месенджер"))
+                button("Додати месенджер").tap()
+            }
             snap("messenger-menu")
             tap("Telegram")
             let tg = app.textFields[t("@нік або номер")]
